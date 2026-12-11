@@ -4,40 +4,74 @@
 \alias{estimate_spectrum}
 \title{Estimate a low-rank network model from Aggregated Relational Data (ARD)}
 \usage{
-estimate_spectrum(ard, traits)
+estimate_spectrum(ard, traits, khat)
 }
 \arguments{
-\item{ard}{A \code{matrix} containing Aggregated Relational Data. Each row of \code{ard}
-corresponds to one node in the network, and each column represents an
-aggregated trait. The order of the nodes (rows) and aggregated traits (columns)
-should match \code{traits}. Missing data is not allowed.}
+\item{ard}{An \code{n} by \code{p} numeric matrix of Aggregated Relational Data.
+Entry \verb{[i, l]} counts (or sums) trait \code{l} over the neighbors of node \code{i}.
+Rows correspond to nodes and columns to traits, in the same order as
+\code{traits}. Missing data is not allowed. Base matrices and objects from the
+'Matrix' package are accepted.}
 
-\item{traits}{A \code{matrix} containing node-level trait information. Each row of \code{traits}
-corresponds to one node in the network, and each column represents a particular trait.
-The order of the nodes (rows) and aggregated traits (columns) should match \code{ard}.
-Missing data is not allowed.}
+\item{traits}{An \code{n} by \code{p} numeric matrix of node-level traits, aligned
+with \code{ard}. Missing data is not allowed.}
+
+\item{khat}{The rank of the network model, a single positive integer no
+larger than the rank of \code{traits}. The rank must be specified: using too
+large a rank adds noise directions to the estimate.}
 }
 \value{
-A \code{SpectralArdEstimate} object.
+A \code{SpectralArdEstimate} object, a list with elements
+\itemize{
+\item \code{Utilde}: \code{n} by \code{khat} matrix of estimated eigenvectors.
+\item \code{Sigmatilde}: \code{khat} by \code{khat} symmetric positive semi-definite
+spectrum estimate, identified up to the same orthogonal rotation as
+\code{Utilde}.
+\item \code{Mtilde}: the unsymmetrized estimate \eqn{\tilde N \tilde D^{-1}}.
+\item \code{singular_values}: all singular values of \code{ard}, useful for choosing
+\code{khat} with a scree plot.
+\item \code{trait_coverage}: the plug-in estimate
+\eqn{\sigma_k(\tilde U^\top W) / \sigma_1(W)} of the trait coverage
+ratio. Values near zero indicate that the traits fail to represent some
+latent direction.
+}
 }
 \description{
-Estimate a low-rank network model from Aggregated Relational Data (ARD)
+Computes the spectral estimator of a random dot product graph from
+aggregated relational data. Writing \eqn{Y = A W} for the ARD matrix, the
+estimator takes \eqn{\tilde U} to be the leading \code{khat} left singular
+vectors of \eqn{Y}, forms
+\deqn{\tilde N = \tilde U^\top Y W^\top \tilde U, \qquad
+  \tilde D = \tilde U^\top W W^\top \tilde U, \qquad
+  \tilde M = \tilde N \tilde D^{-1},}
+and returns the spectrum estimate
+\eqn{\tilde \Sigma = [(\tilde M + \tilde M^\top) / 2]_+}, where
+\eqn{[\cdot]_+} projects onto the positive semi-definite cone by setting
+negative eigenvalues to zero. The estimated edge-probability matrix is
+\eqn{\tilde P = \tilde U \tilde \Sigma \tilde U^\top}.
 }
 \examples{
-
 set.seed(42)
 
 # 1. Simulate ARD data
 sim <- simulate_ard_data(
-  n = 100, k = 2, corr = 0.7,
+  n = 200, k = 2, corr = 0.7,
   num_good_traits = 2, num_bad_traits = 2
 )
 
 # 2. Estimate the network model
-estimate <- estimate_spectrum(sim$ard, sim$traits)
+estimate <- estimate_spectrum(sim$ard, sim$traits, khat = 2)
 estimate
 
-# 3. Sample a new graph from the estimate
+# 3. Derived quantities
+head(latent_positions(estimate))
+head(estimate_degrees(estimate))
+
+# 4. Sample a new graph from the estimate
 g <- sample_graph(estimate)
 g
+}
+\seealso{
+\code{\link[=latent_positions]{latent_positions()}}, \code{\link[=edge_probabilities]{edge_probabilities()}}, \code{\link[=estimate_degrees]{estimate_degrees()}},
+\code{\link[=eigenvector_centrality]{eigenvector_centrality()}}, \code{\link[=ard_tsls]{ard_tsls()}}, \code{\link[=sample_graph]{sample_graph()}}
 }

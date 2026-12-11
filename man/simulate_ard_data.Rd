@@ -4,46 +4,79 @@
 \alias{simulate_ard_data}
 \title{Simulate Aggregated Relational Data (ARD)}
 \usage{
-simulate_ard_data(n, k, corr, num_good_traits, num_bad_traits)
+simulate_ard_data(
+  n,
+  k,
+  corr,
+  num_good_traits,
+  num_bad_traits,
+  expected_degree = n^0.6
+)
 }
 \arguments{
 \item{n}{Number of nodes.}
 
-\item{k}{Number of communities/latent dimensions.}
+\item{k}{Number of blocks, which is the rank of the expected adjacency matrix.}
 
-\item{corr}{Correlation between traits and latent positions.}
+\item{corr}{Correlation between informative traits and latent positions.
+Either a scalar, or a vector with one entry per informative trait.}
 
 \item{num_good_traits}{Number of traits correlated with latent positions.}
 
 \item{num_bad_traits}{Number of traits uncorrelated with latent positions.}
+
+\item{expected_degree}{Expected average degree of the network. Must be
+small enough that all edge probabilities are at most one.}
 }
 \value{
 A list with the following elements:
 \itemize{
-\item \code{A}: The adjacency matrix.
-\item \code{ard}: The ARD matrix.
-\item \code{traits}: The node-level traits.
-\item \code{s_pop}: The population spectral decomposition.
+\item \code{A}: The \code{n} by \code{n} symmetric sparse adjacency matrix.
+\item \code{ard}: The \code{n} by \code{p} ARD matrix \code{A \%*\% traits}.
+\item \code{traits}: The \code{n} by \code{p} matrix of node-level traits.
+\item \code{s_pop}: The eigendecomposition of the expected adjacency matrix
+\eqn{P}, a list with eigenvectors \code{u} (\code{n} by \code{k}) and eigenvalues \code{d}.
+\item \code{z}: Integer vector of block memberships.
+\item \code{theta}: Numeric vector of degree parameters.
+\item \code{B}: The scaled \code{k} by \code{k} block probability matrix, so that
+\eqn{P_{ij} = \theta_i \theta_j B_{z_i z_j}}.
 }
 }
 \description{
-Simulate Aggregated Relational Data (ARD)
+Samples a network from a degree-corrected stochastic blockmodel and forms
+ARD by aggregating node-level traits over each node's neighbors. The
+blockmodel has \code{k} balanced blocks, block matrix \code{B} with 0.5 on the
+diagonal and 0.05 off the diagonal (scaled to give the requested expected
+degree), and degree parameters drawn uniformly from \eqn{[1, 2]}. Given the
+block memberships and degree parameters, each edge \eqn{A_{ij}},
+\eqn{i < j}, is an independent Bernoulli draw with mean \eqn{P_{ij}}, and
+the adjacency matrix is symmetric. The expected adjacency matrix
+\eqn{P = X X^\top} is exactly rank \code{k}, so the network is a random dot
+product graph.
+}
+\details{
+Informative traits are Gaussian and correlated with a column of the
+latent positions \eqn{X}. Uninformative traits are independent standard
+Gaussian noise.
 }
 \examples{
-
 set.seed(42)
 
 # 1. Simulate ARD data
 sim <- simulate_ard_data(
-  n = 100, k = 2, corr = 0.7,
+  n = 200, k = 2, corr = 0.7,
   num_good_traits = 2, num_bad_traits = 2
 )
 
 # 2. Estimate the network model
-estimate <- estimate_spectrum(sim$ard, sim$traits)
+estimate <- estimate_spectrum(sim$ard, sim$traits, khat = 2)
 estimate
 
-# 3. Sample a new graph from the estimate
+# 3. Derived quantities
+head(latent_positions(estimate))
+head(estimate_degrees(estimate))
+
+# 4. Sample a new graph from the estimate
 g <- sample_graph(estimate)
 g
 }

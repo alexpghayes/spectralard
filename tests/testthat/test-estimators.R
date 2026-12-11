@@ -1,36 +1,178 @@
-library(testthat)
-library(spectralard)
+MASS_ginv <- function(H) {
+  s <- svd(H)
+  keep <- s$d > max(dim(H)) * max(s$d) * .Machine$double.eps
+  s$v[, keep] %*% (t(s$u[, keep]) / s$d[keep])
+}
 
-test_that("estimate_spectrum and sample_graph work", {
-  n <- 100
-  k <- 2
-  sim <- simulate_ard_data(
-    n = n, k = k, corr = 0.7,
-    num_good_traits = 2, num_bad_traits = 2
+simulate_small <- function(n = 300, k = 2, good = 3, bad = 1) {
+  set.seed(1)
+  simulate_ard_data(
+    n = n,
+    k = k,
+    corr = 0.8,
+    num_good_traits = good,
+    num_bad_traits = bad
   )
+}
 
-  expect_s4_class(sim$ard, "dgeMatrix")
-  expect_equal(nrow(sim$ard), n)
+test_that("estimate_spectrum implements the paper's estimator", {
+  sim <- simulate_small()
+  Y <- sim$ard
+  W <- sim$traits
+  k <- 2
 
-  estimate <- estimate_spectrum(sim$ard, sim$traits)
-  expect_s3_class(estimate, "SpectralArdEstimate")
-  expect_equal(nrow(estimate$Utilde), n)
-  expect_equal(ncol(estimate$Utilde), ncol(sim$ard))
+  est <- estimate_spectrum(Y, W, khat = k)
+  expect_s3_class(est, "SpectralArdEstimate")
+  expect_equal(dim(est$Utilde), c(nrow(Y), k))
+  expect_equal(dim(est$Sigmatilde), c(k, k))
 
-  # Test Bernoulli sampling without self-loops
-  g <- sample_graph(estimate, allow_self_loops = FALSE, poisson_edges = FALSE)
-  expect_s3_class(g, "igraph")
-  expect_equal(igraph::vcount(g), n)
-  expect_false(igraph::any_loop(g))
+  # Utilde spans the leading left singular subspace of Y
+  U <- svd(Y, nu = k)$u
+  expect_equal(tcrossprod(est$Utilde), tcrossprod(U), tolerance = 1e-8)
 
-  # Test Poisson sampling with self-loops
-  g_pois <- sample_graph(estimate, allow_self_loops = TRUE, poisson_edges = TRUE)
-  expect_s3_class(g_pois, "igraph")
-  expect_equal(igraph::vcount(g_pois), n)
+  # M = N D^{-1}, Sigma = [(M + M') / 2]_+
+  N <- crossprod(est$Utilde, Y) %*% crossprod(W, est$Utilde)
+  D <- crossprod(est$Utilde, W) %*% crossprod(W, est$Utilde)
+  M <- N %*% solve(D)
+  expect_equal(est$Mtilde, M, tolerance = 1e-8)
+
+  e <- eigen((M + t(M)) / 2, symmetric = TRUE)
+  S <- e$vectors %*% diag(pmax(e$values, 0)) %*% t(e$vectors)
+  expect_equal(est$Sigmatilde, S, tolerance = 1e-8)
+  expect_true(isSymmetric(est$Sigmatilde))
 })
 
-test_that("estimate_spectrum handles invalid inputs", {
-  expect_error(estimate_spectrum(matrix(NA), matrix(1)))
-  expect_error(estimate_spectrum(matrix(1), matrix(NA)))
-  expect_error(estimate_spectrum(matrix(1, 2, 2), matrix(1, 2, 3)))
+test_that("estimated eigenvalues are close to the population eigenvalues", {
+  set.seed(2)
+  sim <- simulate_ard_data(
+    n = 1500,
+    k = 2,
+    corr = 0.8,
+    num_good_traits = 4,
+    num_bad_traits = 0
+  )
+  est <- estimate_spectrum(sim$ard, sim$traits, khat = 2)
+  lambda <- eigen(est$Sigmatilde, symmetric = TRUE)$values
+  expect_equal(lambda, sim$s_pop$d, tolerance = 0.15)
+})
+
+test_that("simulated networks are symmetric and match s_pop in expectation", {
+  sim <- simulate_small()
+  expect_true(Matrix::isSymmetric(sim$A))
+  expect_equal(sum(Matrix::diag(sim$A)), 0)
+  expect_equal(as.matrix(sim$A %*% sim$traits), sim$ard, ignore_attr = TRUE)
+
+  P <- sim$theta * t(sim$theta * t(sim$B[sim$z, sim$z]))
+  P_pop <- sim$s_pop$u %*% diag(sim$s_pop$d) %*% t(sim$s_pop$u)
+  expect_equal(P_pop, P, tolerance = 1e-8)
+  expect_lte(max(P), 1)
+})
+
+test_that("simulate_ard_data rejects infeasible expected degrees", {
+  expect_error(
+    simulate_ard_data(
+      n = 50,
+      k = 2,
+      corr = 0.5,
+      num_good_traits = 2,
+      num_bad_traits = 0,
+      expected_degree = 45
+    ),
+    "too large"
+  )
+})
+
+test_that("derived quantities follow from Utilde and Sigmatilde", {
+  sim <- simulate_small()
+  est <- estimate_spectrum(sim$ard, sim$traits, khat = 2)
+  P <- edge_probabilities(est)
+  X <- latent_positions(est)
+
+  expect_equal(tcrossprod(X), P, tolerance = 1e-8)
+  expect_equal(estimate_degrees(est), rowSums(P), tolerance = 1e-8)
+
+  centrality <- eigenvector_centrality(est)
+  v1 <- abs(eigen(P, symmetric = TRUE)$vectors[, 1])
+  expect_equal(centrality, v1, tolerance = 1e-6)
+  expect_equal(sum(centrality^2), 1)
+})
+
+test_that("sample_graph returns undirected graphs", {
+  sim <- simulate_small(n = 100)
+  est <- estimate_spectrum(sim$ard, sim$traits, khat = 2)
+
+  g <- sample_graph(est)
+  expect_s3_class(g, "igraph")
+  expect_false(igraph::is_directed(g))
+  expect_equal(igraph::vcount(g), 100)
+  expect_false(igraph::any_loop(g))
+
+  g_pois <- sample_graph(est, allow_self_loops = TRUE, poisson_edges = TRUE)
+  expect_false(igraph::is_directed(g_pois))
+  expect_equal(igraph::vcount(g_pois), 100)
+})
+
+test_that("estimate_spectrum validates inputs", {
+  expect_error(estimate_spectrum(matrix(NA), matrix(1), 1), "NA")
+  expect_error(estimate_spectrum(matrix(1), matrix(NA), 1), "NA")
+  expect_error(
+    estimate_spectrum(matrix(1, 2, 2), matrix(1, 2, 3), 1),
+    "same number"
+  )
+
+  sim <- simulate_small()
+  expect_error(estimate_spectrum(sim$ard, sim$traits), "must be specified")
+  expect_error(estimate_spectrum(sim$ard, sim$traits, khat = 1.5), "integer")
+  expect_error(estimate_spectrum(sim$ard, sim$traits, khat = 5), "exceeds")
+
+  W <- cbind(sim$traits[, 1], sim$traits[, 1])
+  expect_error(estimate_spectrum(sim$A %*% W, W, khat = 2), "exceeds")
+})
+
+test_that("ard_tsls implements Definition 5.1 and recovers the peer effect", {
+  set.seed(3)
+  n <- 1500
+  sim <- simulate_ard_data(
+    n = n,
+    k = 2,
+    corr = 0.8,
+    num_good_traits = 3,
+    num_bad_traits = 0,
+    expected_degree = 0.15 * n
+  )
+  A <- sim$A
+  W <- sim$traits
+  d <- Matrix::rowSums(A)
+  G <- A / d
+  # Latent positions on a fixed scale, as in the paper's Assumption 5.1
+  X <- sim$s_pop$u %*% diag(sqrt(sim$s_pop$d)) / sqrt(mean(sim$s_pop$d) / n)
+  rhs <- 1 + W %*% c(0.5, -0.5, 0.2) + X %*% c(0.5, -0.5) + rnorm(n, sd = 0.5)
+  y <- as.numeric(Matrix::solve(Matrix::Diagonal(n) - 0.4 * G, rhs))
+
+  est <- estimate_spectrum(sim$ard, W, khat = 2)
+  fit <- ard_tsls(est, y, W, d)
+
+  # Reference implementation with dense matrices
+  Gt <- edge_probabilities(est) / d
+  Xt <- latent_positions(est)
+  Z <- cbind(1, W, Xt, Gt %*% y)
+  H <- cbind(1, W, Gt %*% W, Xt, Gt %*% Xt, Gt %*% Gt %*% W)
+  H <- cbind(H, Gt %*% Gt %*% Xt, Gt %*% Gt %*% Gt %*% W)
+  PH <- H %*% MASS_ginv(H)
+  theta <- solve(t(Z) %*% PH %*% Z, t(Z) %*% PH %*% y)
+  expect_equal(unname(coef(fit)), as.numeric(theta), tolerance = 1e-6)
+
+  ci <- confint(fit, "peer_effect")
+  expect_equal(dim(ci), c(1, 2))
+  se <- sqrt(vcov(fit)["peer_effect", "peer_effect"])
+  expect_lt(abs(coef(fit)[["peer_effect"]] - 0.4), 3 * se)
+  expect_lt(se, 0.2)
+})
+
+test_that("ard_tsls rejects an intercept column in traits", {
+  sim <- simulate_small()
+  est <- estimate_spectrum(sim$ard, sim$traits, khat = 2)
+  W <- cbind(1, sim$traits)
+  d <- pmax(Matrix::rowSums(sim$A), 1)
+  expect_error(ard_tsls(est, rnorm(300), W, d), "rank deficient")
 })

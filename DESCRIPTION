@@ -1,29 +1,41 @@
 Package: spectralard
-Title: Spectral Estimation of Low-Rank Models from Aggregated Relational
-    Data (ARD)
-Version: 0.0.0.9003
+Title: Spectral Estimation of Network Models from Aggregated Relational
+    Data
+Version: 0.1.0
 Authors@R: c(
     person("Alex", "Hayes", , "alexpghayes@gmail.com", role = c("aut", "cre", "cph"),
            comment = c(ORCID = "0000-0002-4985-5160")),
     person("Arun", "Chandrasekhar", , "arungc@stanford.edu", role = "aut"),
     person("Tyler", "McCormick", , "tylermc@uw.edu", role = "aut"),
-    person("Emily", "Breza", , "arungc@stanford.edu", role = "aut")
+    person("Emily", "Breza", role = "aut")
   )
-Description: Estimates random dot product graphs from Aggregated Relation
-    Data.
+Description: Estimates low-rank network models, such as random dot product
+    graphs and degree-corrected stochastic blockmodels, from Aggregated
+    Relational Data (ARD), which record how many of each respondent's
+    network contacts have each of several traits. The latent subspace is
+    estimated from the singular value decomposition of the ARD matrix, and
+    the spectrum is recovered from the traits, without observing the
+    network itself. Estimates support recovery of latent positions, edge
+    probabilities, degrees, eigenvector centrality, and community
+    memberships, sampling of networks, and two-stage least squares
+    inference for peer effects in the linear-in-means model.
 License: MIT + file LICENSE
-Encoding: UTF-8
-Roxygen: list(markdown = TRUE)
-RoxygenNote: 7.3.3
+URL: https://github.com/alexpghayes/spectralard,
+    https://alexpghayes.github.io/spectralard/
+BugReports: https://github.com/alexpghayes/spectralard/issues
+Depends:
+    R (>= 4.0.0)
 Imports:
     cli,
-    fastRG,
     igraph,
-    RSpectra,
-    withr
+    Matrix,
+    stats
 Suggests:
-    ivreg,
-    pkgdown,
-    testthat
-URL: https://github.com/alexpghayes/spectralard, https://alexpghayes.github.io/spectralard/
-BugReports: https://github.com/alexpghayes/spectralard/issues
+    knitr,
+    rmarkdown,
+    testthat (>= 3.0.0)
+VignetteBuilder: knitr
+Config/testthat/edition: 3
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+Config/roxygen2/version: 8.1.1

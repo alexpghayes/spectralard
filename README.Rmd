@@ -22,84 +22,86 @@ The goal of `spectralard` is to provide efficient spectral estimation of low-ran
 
 ## Installation
 
-You can install the development version of `spectralard` from [GitHub](https://github.com/alexpghayes/spectralard) with:
+Once the package is on CRAN, install it with:
 
 ```r
-# install.packages("devtools")
-devtools::install_github("alexpghayes/spectralard")
+install.packages("spectralard")
+```
+
+You can install the development version from [GitHub](https://github.com/alexpghayes/spectralard) with:
+
+```r
+# install.packages("pak")
+pak::pak("alexpghayes/spectralard")
 ```
 
 ## Features
 
-- **Efficient Spectral Estimation**: Estimate latent positions and community structures directly from ARD using `estimate_spectrum()`.
-- **Sparse Graph Sampling**: Generate representative graphs from estimated models using `sample_graph()`, with support for large networks through memory-efficient chunked sampling.
-- **Model-Based Simulation**: Generate synthetic ARD datasets using `simulate_ard_data()`. This function generates a network from a Degree-Corrected Stochastic Block Model (DCSBM) and simulates traits that are correlated with the underlying latent positions. ARD is then formed by aggregating these traits over the neighborhood of each node.
+- `estimate_spectrum()` estimates the eigenvectors and eigenvalues of the expected adjacency matrix of a random dot product graph from ARD.
+- `latent_positions()`, `edge_probabilities()`, `estimate_degrees()`, and `eigenvector_centrality()` compute quantities derived from the estimate.
+- `ard_tsls()` estimates endogenous peer effects in the linear-in-means model by two-stage least squares, with standard errors.
+- `sample_graph()` samples undirected networks from an estimate, in memory-bounded chunks.
+- `simulate_ard_data()` samples a network from a degree-corrected stochastic blockmodel, generates traits correlated with the latent positions, and aggregates them into ARD.
 
-## Quick Start
+## Quick start
 
-This example demonstrates how to simulate ARD data, estimate the underlying network model, and analyze the results.
+We simulate ARD from a three-block degree-corrected blockmodel, with four informative traits and two uninformative traits.
 
 ```{r quickstart-sim}
 library(spectralard)
 
-# 1. Simulate ARD data
-# Uses a DCSBM and generates traits correlated with latent positions
+set.seed(1)
+
 sim <- simulate_ard_data(
-  n = 200,              # Number of nodes
-  k = 3,                 # Latent dimensions
-  corr = 0.8,            # Correlation between traits and latent positions
-  num_good_traits = 5,   # Informative traits
-  num_bad_traits = 0     # Uninformative traits
+  n = 600,
+  k = 3,
+  corr = 0.8,
+  num_good_traits = 4,
+  num_bad_traits = 2
 )
 ```
 
-The estimation returns a spectral decomposition of the underlying network model.
+The rank of the network model must be chosen. Here we use the true rank, three. Note that the singular values of the ARD matrix do not reveal the rank cleanly: noise from the uninformative traits gives the ARD matrix more than three large singular values.
+
+```{r quickstart-scree}
+round(svd(sim$ard)$d, 1)
+```
 
 ```{r quickstart-estimate}
-# 2. Estimate the network model
-estimate <- estimate_spectrum(sim$ard, sim$traits)
-
-# The estimate contains the spectral components
-estimate$Utilde[1:5, ]
-estimate$Sigmatilde
+estimate <- estimate_spectrum(sim$ard, sim$traits, khat = 3)
+estimate
 ```
 
-We can use the estimated latent positions `Utilde` to recover community structure (e.g., via k-means clustering) or sample new graphs.
+The estimated eigenvalues are close to the eigenvalues of the expected adjacency matrix.
 
-```{r quickstart-analysis}
-# 3. Find blocks using k-means on Utilde
-clusters <- kmeans(estimate$Utilde, centers = 3)
-
-# 4. Evaluate clustering accuracy (Adjusted Rand Index)
-# A helper to calculate ARI manually to avoid extra dependencies
-calc_ari <- function(x, y) {
-  tab <- table(x, y)
-  sum_comb_n_ij <- sum(choose(tab, 2))
-  sum_comb_a_i <- sum(choose(rowSums(tab), 2))
-  sum_comb_b_j <- sum(choose(colSums(tab), 2))
-  n <- sum(tab)
-  comb_n_2 <- choose(n, 2)
-  prod_comb <- (sum_comb_a_i * sum_comb_b_j) / comb_n_2
-  (sum_comb_n_ij - prod_comb) / (0.5 * (sum_comb_a_i + sum_comb_b_j) - prod_comb)
-}
-
-calc_ari(clusters$cluster, sim$model$z)
-
-# 5. Sample a new graph from the estimate
-g <- sample_graph(
-  estimate, 
-  allow_self_loops = FALSE, 
-  poisson_edges = FALSE
-)
-g
+```{r quickstart-eigenvalues}
+sim$s_pop$d
 ```
 
-The Adjusted Rand Index (ARI) of 1.0 indicates that the clustering perfectly
-recovers the true community structure from the noisy ARD. Even with only
-$0.8$ correlation between traits and latent positions, and the presence
-of uninformative traits, the spectral estimation accurately identifies
-the underlying blocks.
+Clustering the estimated latent positions recovers the blocks.
+
+```{r quickstart-clusters}
+X <- latent_positions(estimate)
+clusters <- kmeans(X, centers = 3, nstart = 10)$cluster
+table(clusters, sim$z)
+```
+
+The estimated degrees track the observed degrees.
+
+```{r quickstart-degrees}
+cor(estimate_degrees(estimate), Matrix::rowSums(sim$A))
+```
+
+We can also sample new networks from the estimate.
+
+```{r quickstart-sample}
+sample_graph(estimate)
+```
+
+See `vignette("two-stage-least-squares")` for estimation of peer effects.
 
 ## Related work
 
-https://github.com/mpleung/ARD, https://github.com/ahoundetoungan/PartialNetwork, AER 2020 replication package https://www.aeaweb.org/articles?id=10.1257/aer.20170861
+- [mpleung/ARD](https://github.com/mpleung/ARD)
+- [PartialNetwork](https://github.com/ahoundetoungan/PartialNetwork)
+- [Replication package](https://www.aeaweb.org/articles?id=10.1257/aer.20170861) for Breza, Chandrasekhar, McCormick, and Pan (2020), American Economic Review

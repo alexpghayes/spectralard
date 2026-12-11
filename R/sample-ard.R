@@ -1,23 +1,19 @@
 #' Left-pad an integer sequence with zeros
 #'
-#' @param x A vector of integers.
+#' @param x A vector of positive integers.
 #' @return A character vector of the same length as `x`, left-padded with zeros.
-#' @keywords internal
+#' @noRd
 left_padded_sequence <- function(x) {
-  original <- withr::with_options(
-    c(scipen = 999),
-    as.character(x)
-  )
-
-  max_digits <- max(vapply(original, nchar, integer(1)))
-  formatC(x, width = max_digits, format = "d", flag = "0")
+  width <- nchar(format(max(x), scientific = FALSE))
+  formatC(x, width = width, format = "d", flag = "0")
 }
 
 #' Generate data with specified correlation to a vector
 #'
+#' @param y A numeric vector.
 #' @param corr Target correlation value (between -1 and 1).
 #' @return A vector with the specified correlation to `y`.
-#' @keywords internal
+#' @noRd
 complement <- function(y, corr = 0.5) {
   x <- stats::rnorm(length(y))
   y.perp <- stats::residuals(stats::lm(x ~ y))
@@ -29,28 +25,24 @@ complement <- function(y, corr = 0.5) {
 #' @param U A matrix of latent positions.
 #' @param corr A numeric vector (or scalar) of correlations.
 #' @param num_traits The number of traits to generate.
-#' @return A matrix of traits.
-#' @keywords internal
+#' @return A matrix of traits. Trait `l` is correlated with column
+#'   `((l - 1) %% k) + 1` of `U`.
+#' @noRd
 generate_traits <- function(U, corr, num_traits) {
   k <- ncol(U)
 
   if (length(corr) == 1) {
     corr <- rep(corr, num_traits)
-  } else {
-    # must specify corr either once as a scalar, or as
-    # a vector for all traits all at once
-    stopifnot(length(corr) == num_traits)
+  } else if (length(corr) != num_traits) {
+    cli::cli_abort(
+      "{.arg corr} must be a scalar or have one entry per informative trait."
+    )
   }
 
   traits <- matrix(0, nrow = nrow(U), ncol = num_traits)
 
-  for (trait in 1:num_traits) {
-    # repeat traits if num_traits > k
-    trait_index <- trait %% k
-    if (trait_index == 0) {
-      trait_index <- k
-    }
-    u <- U[, trait_index, drop = TRUE]
+  for (trait in seq_len(num_traits)) {
+    u <- U[, ((trait - 1) %% k) + 1]
     traits[, trait] <- complement(u, corr = corr[trait])
   }
 
@@ -59,53 +51,93 @@ generate_traits <- function(U, corr, num_traits) {
 
 #' Simulate Aggregated Relational Data (ARD)
 #'
+#' Samples a network from a degree-corrected stochastic blockmodel and forms
+#' ARD by aggregating node-level traits over each node's neighbors. The
+#' blockmodel has `k` balanced blocks, block matrix `B` with 0.5 on the
+#' diagonal and 0.05 off the diagonal (scaled to give the requested expected
+#' degree), and degree parameters drawn uniformly from \eqn{[1, 2]}. Given the
+#' block memberships and degree parameters, each edge \eqn{A_{ij}},
+#' \eqn{i < j}, is an independent Bernoulli draw with mean \eqn{P_{ij}}, and
+#' the adjacency matrix is symmetric. The expected adjacency matrix
+#' \eqn{P = X X^\top} is exactly rank `k`, so the network is a random dot
+#' product graph.
+#'
+#' Informative traits are Gaussian and correlated with a column of the
+#' latent positions \eqn{X}. Uninformative traits are independent standard
+#' Gaussian noise.
+#'
 #' @param n Number of nodes.
-#' @param k Number of communities/latent dimensions.
-#' @param corr Correlation between traits and latent positions.
+#' @param k Number of blocks, which is the rank of the expected adjacency matrix.
+#' @param corr Correlation between informative traits and latent positions.
+#'   Either a scalar, or a vector with one entry per informative trait.
 #' @param num_good_traits Number of traits correlated with latent positions.
 #' @param num_bad_traits Number of traits uncorrelated with latent positions.
+#' @param expected_degree Expected average degree of the network. Must be
+#'   small enough that all edge probabilities are at most one.
 #' @return A list with the following elements:
-#'   - `A`: The adjacency matrix.
-#'   - `ard`: The ARD matrix.
-#'   - `traits`: The node-level traits.
-#'   - `s_pop`: The population spectral decomposition.
+#'   - `A`: The `n` by `n` symmetric sparse adjacency matrix.
+#'   - `ard`: The `n` by `p` ARD matrix `A %*% traits`.
+#'   - `traits`: The `n` by `p` matrix of node-level traits.
+#'   - `s_pop`: The eigendecomposition of the expected adjacency matrix
+#'     \eqn{P}, a list with eigenvectors `u` (`n` by `k`) and eigenvalues `d`.
+#'   - `z`: Integer vector of block memberships.
+#'   - `theta`: Numeric vector of degree parameters.
+#'   - `B`: The scaled `k` by `k` block probability matrix, so that
+#'     \eqn{P_{ij} = \theta_i \theta_j B_{z_i z_j}}.
 #' @export
 #' @inherit estimate_spectrum examples
-simulate_ard_data <- function(n, k, corr, num_good_traits, num_bad_traits) {
-  stopifnot(num_good_traits + num_bad_traits > 0)
+simulate_ard_data <- function(
+  n,
+  k,
+  corr,
+  num_good_traits,
+  num_bad_traits,
+  expected_degree = n^0.6
+) {
+  if (num_good_traits + num_bad_traits < 1) {
+    cli::cli_abort("There must be at least one trait.")
+  }
 
-  diagonal <- 0.5
-  off_diagonal <- 0.05
-  B <- matrix(off_diagonal, nrow = k, ncol = k)
-  diag(B) <- diagonal
-  pi <- rep(1, k) / k
-  theta <- stats::rexp(n) + 1
+  B <- matrix(0.05, nrow = k, ncol = k)
+  diag(B) <- 0.5
 
-  network_model <- fastRG::dcsbm(
-    theta = theta, # heterogeneous degrees
-    B = B,
-    pi = pi,
-    allow_self_loops = FALSE,
-    poisson_edges = FALSE,
-    expected_degree = 2 * n^0.6
-  )
+  z <- sample(rep_len(seq_len(k), n))
+  theta <- stats::runif(n, min = 1, max = 2)
 
-  # RSpectra::svds might be better but for now let's assume it's available
-  # or use fastRG equivalent if exists. fastRG models have a custom svds method.
-  s_pop <- RSpectra::svds(network_model, k = k)
+  Z <- matrix(0, nrow = n, ncol = k)
+  Z[cbind(seq_len(n), z)] <- 1
+  L <- theta * Z
 
-  X <- s_pop$u %*% diag(sqrt(s_pop$d))
+  # Scale B so that the average expected degree is `expected_degree`
+  total <- sum(colSums(L) * (B %*% colSums(L)))
+  B <- B * expected_degree * n / total
+
+  max_theta <- vapply(seq_len(k), function(b) max(theta[z == b]), numeric(1))
+  max_prob <- max(outer(max_theta, max_theta) * B)
+  if (max_prob > 1) {
+    cli::cli_abort(c(
+      "{.arg expected_degree} is too large: the largest edge probability is {signif(max_prob, 3)}.",
+      "i" = "Use a smaller {.arg expected_degree} or a larger {.arg n}."
+    ))
+  }
+
+  # Eigendecomposition of P = L B L^T via the QR decomposition of L
+  qr_F <- qr(L)
+  Q <- qr.Q(qr_F)
+  R <- qr.R(qr_F)[, order(qr_F$pivot), drop = FALSE]
+  e <- eigen(R %*% tcrossprod(B, R), symmetric = TRUE)
+  s_pop <- list(u = Q %*% e$vectors, d = e$values)
+
+  X <- s_pop$u %*% diag(sqrt(s_pop$d), nrow = k)
 
   traits <- matrix(nrow = n, ncol = 0)
 
   if (num_good_traits > 0) {
     good_traits <- generate_traits(X, corr = corr, num_traits = num_good_traits)
-
     colnames(good_traits) <- paste0(
       "good",
-      left_padded_sequence(1:num_good_traits)
+      left_padded_sequence(seq_len(num_good_traits))
     )
-
     traits <- cbind(traits, good_traits)
   }
 
@@ -115,23 +147,32 @@ simulate_ard_data <- function(n, k, corr, num_good_traits, num_bad_traits) {
       nrow = n,
       ncol = num_bad_traits
     )
-
     colnames(bad_traits) <- paste0(
       "bad",
-      left_padded_sequence(1:num_bad_traits)
+      left_padded_sequence(seq_len(num_bad_traits))
     )
-
     traits <- cbind(traits, bad_traits)
   }
 
-  A <- fastRG::sample_sparse(network_model)
-  Y <- A %*% traits
+  edges <- sample_edges(L, B, allow_self_loops = FALSE, poisson_edges = FALSE)
+  A <- Matrix::sparseMatrix(
+    i = edges[, 1],
+    j = edges[, 2],
+    x = 1,
+    dims = c(n, n),
+    symmetric = TRUE
+  )
+
+  ard <- as.matrix(A %*% traits)
+  colnames(ard) <- colnames(traits)
 
   list(
     A = A,
-    ard = Y,
+    ard = ard,
     traits = traits,
     s_pop = s_pop,
-    model = network_model
+    z = z,
+    theta = theta,
+    B = B
   )
 }

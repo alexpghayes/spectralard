@@ -6,3 +6,6 @@
 ^docs$
 ^pkgdown$
 ^\.github$
+^cran-comments\.md$
+^README\.html$
+^\.claude$
