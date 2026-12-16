@@ -18,12 +18,12 @@ Source:
 
 Hayes A, Chandrasekhar A, McCormick T, Breza E (2026). *spectralard:
 Spectral Estimation of Network Models from Aggregated Relational Data*.
-R package version 0.1.0, <https://github.com/alexpghayes/spectralard>.
+R package version 0.1.1, <https://github.com/alexpghayes/spectralard>.
 
     @Manual{,
       title = {spectralard: Spectral Estimation of Network Models from Aggregated Relational Data},
       author = {Alex Hayes and Arun Chandrasekhar and Tyler McCormick and Emily Breza},
       year = {2026},
-      note = {R package version 0.1.0},
+      note = {R package version 0.1.1},
       url = {https://github.com/alexpghayes/spectralard},
     }

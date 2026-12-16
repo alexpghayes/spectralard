@@ -124,6 +124,9 @@ Edge data:
 
   Gives advice to the other.
 
+The raw survey files and the script that builds this dataset are in the
+`data-raw/` directory of the package's source repository.
+
 ## Source
 
 Banerjee, A., Chandrasekhar, A. G., Duflo, E., and Jackson, M. O.
