@@ -170,6 +170,29 @@ test_that("ard_tsls implements Definition 5.1 and recovers the peer effect", {
   se <- sqrt(vcov(fit)["peer_effect", "peer_effect"])
   expect_lt(abs(coef(fit)[["peer_effect"]] - 0.4), 3 * se)
   expect_lt(se, 0.2)
+
+  # Robust and classical covariances, against dense reference formulas
+  Zhat <- PH %*% Z
+  e <- as.numeric(y - Z %*% theta)
+  bread <- solve(crossprod(Zhat))
+  hc0 <- bread %*% crossprod(Zhat * e) %*% bread
+  q <- ncol(Z)
+
+  expect_equal(fit$vcov_type, "HC1")
+  expect_equal(unname(vcov(fit)), unname(hc0 * n / (n - q)), tolerance = 1e-6)
+
+  fit_hc0 <- ard_tsls(est, y, W, d, vcov_type = "HC0")
+  expect_equal(unname(vcov(fit_hc0)), unname(hc0), tolerance = 1e-6)
+  expect_equal(coef(fit_hc0), coef(fit))
+
+  fit_classical <- ard_tsls(est, y, W, d, vcov_type = "classical")
+  expect_equal(
+    unname(vcov(fit_classical)),
+    unname(mean(e^2) * solve(crossprod(Z))),
+    tolerance = 1e-6
+  )
+
+  expect_error(ard_tsls(est, y, W, d, vcov_type = "HC3"), "should be one of")
 })
 
 test_that("ard_tsls rejects an intercept column in traits", {

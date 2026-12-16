@@ -1,5 +1,8 @@
 # spectralard 0.1.1
 
+* `ard_tsls()` now reports heteroskedasticity-robust standard errors by
+  default. The new `vcov_type` argument chooses `"HC1"` (the default),
+  `"HC0"`, or `"classical"`, the homoskedastic formula used previously.
 * The raw Wave 2 Karnataka microfinance survey files are now in
   `data-raw/MicroFinance Wave 2/` in the source repository, together with the
   script that builds `karnataka_villages`, so you can clean them yourself.

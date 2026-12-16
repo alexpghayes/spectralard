@@ -4,7 +4,7 @@
 \alias{ard_tsls}
 \title{ARD-based two-stage least squares for peer effects}
 \usage{
-ard_tsls(object, y, traits, degrees)
+ard_tsls(object, y, traits, degrees, vcov_type = c("HC1", "HC0", "classical"))
 }
 \arguments{
 \item{object}{A \code{SpectralArdEstimate} object from \code{\link[=estimate_spectrum]{estimate_spectrum()}}.}
@@ -17,14 +17,19 @@ contain a constant column, since the intercept is included separately.}
 
 \item{degrees}{A numeric vector of the observed degrees, of length \code{n}.
 All degrees must be positive.}
+
+\item{vcov_type}{The covariance estimator: \code{"HC1"} (the default) or
+\code{"HC0"} for heteroskedasticity-robust standard errors, or \code{"classical"}
+for the homoskedastic formula from the paper.}
 }
 \value{
 An \code{ArdTsls} object, a list with elements
 \itemize{
 \item \code{coefficients}: named vector of estimates. \code{peer_effect} is the
 endogenous peer coefficient \eqn{\beta_{gy}}.
-\item \code{vcov}: the estimated covariance matrix
-\eqn{\hat\sigma^2 (\tilde Z^\top \tilde Z)^{-1}}.
+\item \code{vcov}: the estimated covariance matrix, of the type given by
+\code{vcov_type}.
+\item \code{vcov_type}: the covariance estimator used.
 \item \code{sigma2}: the residual variance estimate \eqn{\hat\sigma^2}.
 \item \code{residuals}, \code{n}.
 }
@@ -52,9 +57,15 @@ and the estimator is
 with \eqn{P_H} the orthogonal projection onto the column space of
 \eqn{\tilde H}. Redundant instrument columns are allowed.
 
-The standard error of the peer effect is the square root of
-\eqn{\hat V_{gy} = \hat\sigma^2 [(\tilde Z^\top \tilde Z)^{-1}]_{gy,gy}},
-with \eqn{\hat\sigma^2 = n^{-1} \|y - \tilde Z \tilde\theta\|^2}. Only the
+By default, standard errors are heteroskedasticity-robust. With
+\eqn{\hat Z = P_H \tilde Z} and residuals
+\eqn{\hat\epsilon = y - \tilde Z \tilde\theta}, the HC0 covariance is
+\deqn{(\hat Z^\top \hat Z)^{-1} \hat Z^\top \mathrm{diag}(\hat\epsilon^2)
+  \hat Z (\hat Z^\top \hat Z)^{-1},}
+and HC1 multiplies it by \eqn{n / (n - q)}, where \eqn{q} is the number of
+coefficients. \code{vcov_type = "classical"} instead uses the homoskedastic
+formula from the paper, \eqn{\hat\sigma^2 (\tilde Z^\top \tilde Z)^{-1}}
+with \eqn{\hat\sigma^2 = n^{-1} \|\hat\epsilon\|^2}. Only the
 peer effect, intercept, and trait coefficients have a direct
 interpretation: the latent-position coefficients are identified only up to
 the rotation of \eqn{\tilde X}.

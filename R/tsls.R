@@ -18,9 +18,15 @@
 #' with \eqn{P_H} the orthogonal projection onto the column space of
 #' \eqn{\tilde H}. Redundant instrument columns are allowed.
 #'
-#' The standard error of the peer effect is the square root of
-#' \eqn{\hat V_{gy} = \hat\sigma^2 [(\tilde Z^\top \tilde Z)^{-1}]_{gy,gy}},
-#' with \eqn{\hat\sigma^2 = n^{-1} \|y - \tilde Z \tilde\theta\|^2}. Only the
+#' By default, standard errors are heteroskedasticity-robust. With
+#' \eqn{\hat Z = P_H \tilde Z} and residuals
+#' \eqn{\hat\epsilon = y - \tilde Z \tilde\theta}, the HC0 covariance is
+#' \deqn{(\hat Z^\top \hat Z)^{-1} \hat Z^\top \mathrm{diag}(\hat\epsilon^2)
+#'   \hat Z (\hat Z^\top \hat Z)^{-1},}
+#' and HC1 multiplies it by \eqn{n / (n - q)}, where \eqn{q} is the number of
+#' coefficients. `vcov_type = "classical"` instead uses the homoskedastic
+#' formula from the paper, \eqn{\hat\sigma^2 (\tilde Z^\top \tilde Z)^{-1}}
+#' with \eqn{\hat\sigma^2 = n^{-1} \|\hat\epsilon\|^2}. Only the
 #' peer effect, intercept, and trait coefficients have a direct
 #' interpretation: the latent-position coefficients are identified only up to
 #' the rotation of \eqn{\tilde X}.
@@ -36,12 +42,16 @@
 #'   contain a constant column, since the intercept is included separately.
 #' @param degrees A numeric vector of the observed degrees, of length `n`.
 #'   All degrees must be positive.
+#' @param vcov_type The covariance estimator: `"HC1"` (the default) or
+#'   `"HC0"` for heteroskedasticity-robust standard errors, or `"classical"`
+#'   for the homoskedastic formula from the paper.
 #'
 #' @return An `ArdTsls` object, a list with elements
 #'   - `coefficients`: named vector of estimates. `peer_effect` is the
 #'     endogenous peer coefficient \eqn{\beta_{gy}}.
-#'   - `vcov`: the estimated covariance matrix
-#'     \eqn{\hat\sigma^2 (\tilde Z^\top \tilde Z)^{-1}}.
+#'   - `vcov`: the estimated covariance matrix, of the type given by
+#'     `vcov_type`.
+#'   - `vcov_type`: the covariance estimator used.
 #'   - `sigma2`: the residual variance estimate \eqn{\hat\sigma^2}.
 #'   - `residuals`, `n`.
 #'
@@ -72,8 +82,15 @@
 #' fit <- ard_tsls(estimate, y, W, degrees)
 #' fit
 #' confint(fit, "peer_effect")
-ard_tsls <- function(object, y, traits, degrees) {
+ard_tsls <- function(
+  object,
+  y,
+  traits,
+  degrees,
+  vcov_type = c("HC1", "HC0", "classical")
+) {
   check_estimate(object)
+  vcov_type <- match.arg(vcov_type)
 
   U <- object$Utilde
   n <- nrow(U)
@@ -137,13 +154,24 @@ ard_tsls <- function(object, y, traits, degrees) {
 
   residuals <- as.numeric(y - Z %*% theta)
   sigma2 <- sum(residuals^2) / n
-  V <- sigma2 * solve(crossprod(Z))
+
+  if (vcov_type == "classical") {
+    V <- sigma2 * solve(crossprod(Z))
+  } else {
+    bread <- solve(crossprod(PZ))
+    V <- bread %*% crossprod(PZ * residuals) %*% bread
+    if (vcov_type == "HC1") {
+      V <- V * n / (n - ncol(Z))
+    }
+    V <- (V + t(V)) / 2
+  }
   dimnames(V) <- list(colnames(Z), colnames(Z))
 
   structure(
     list(
       coefficients = theta,
       vcov = V,
+      vcov_type = vcov_type,
       sigma2 = sigma2,
       residuals = residuals,
       n = n,
@@ -162,6 +190,7 @@ print.ArdTsls <- function(x, ...) {
   cli::cli_bullets(c(
     "i" = "Estimator: {x$method}",
     "i" = "Nodes: {.val {x$n}}",
+    "i" = "Standard errors: {x$vcov_type}",
     "i" = "Peer effect: {.val {signif(est, 4)}} (SE {.val {signif(se, 3)}})",
     "i" = "95% CI: [{.val {signif(ci[1], 4)}}, {.val {signif(ci[2], 4)}}]"
   ))

@@ -159,6 +159,7 @@ ard_tsls_corrected <- function(
     list(
       coefficients = fit$coefficients,
       vcov = fit$vcov,
+      vcov_type = "sandwich",
       residuals = fit$residuals,
       n = n,
       method = if (correction == "full") "corrected" else "uncorrected"
