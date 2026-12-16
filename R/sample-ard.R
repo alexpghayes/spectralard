@@ -62,9 +62,13 @@ generate_traits <- function(U, corr, num_traits) {
 #' \eqn{P = X X^\top} is exactly rank `k`, so the network is a random dot
 #' product graph.
 #'
-#' Informative traits are Gaussian and correlated with a column of the
-#' latent positions \eqn{X}. Uninformative traits are independent standard
-#' Gaussian noise.
+#' Write \eqn{P = \rho X_\star X_\star^\top}, where \eqn{\rho} is the
+#' sparsity factor that sets the expected degree and \eqn{X_\star} are the
+#' unscaled latent positions, whose scale does not change with `n` or the
+#' density. Informative traits are Gaussian and correlated with a column of
+#' \eqn{X_\star}, so they stay on a fixed scale as the network grows or
+#' becomes sparser. Uninformative traits are independent standard Gaussian
+#' noise.
 #'
 #' @param n Number of nodes.
 #' @param k Number of blocks, which is the rank of the expected adjacency matrix.
@@ -73,13 +77,20 @@ generate_traits <- function(U, corr, num_traits) {
 #' @param num_good_traits Number of traits correlated with latent positions.
 #' @param num_bad_traits Number of traits uncorrelated with latent positions.
 #' @param expected_degree Expected average degree of the network. Must be
-#'   small enough that all edge probabilities are at most one.
+#'   small enough that all edge probabilities are at most one. The default,
+#'   `0.8 * n^0.6`, keeps every probability below one for `k` up to 5 and
+#'   `n` of at least 100. Larger `k` or smaller `n` may need a smaller value.
 #' @return A list with the following elements:
 #'   - `A`: The `n` by `n` symmetric sparse adjacency matrix.
 #'   - `ard`: The `n` by `p` ARD matrix `A %*% traits`.
 #'   - `traits`: The `n` by `p` matrix of node-level traits.
 #'   - `s_pop`: The eigendecomposition of the expected adjacency matrix
 #'     \eqn{P}, a list with eigenvectors `u` (`n` by `k`) and eigenvalues `d`.
+#'   - `X`: The `n` by `k` latent positions, `s_pop$u %*% diag(sqrt(s_pop$d))`,
+#'     so that \eqn{P = X X^\top}.
+#'   - `X_star`: The unscaled latent positions `X / sqrt(rho)`, from which the
+#'     informative traits are generated.
+#'   - `rho`: The sparsity factor.
 #'   - `z`: Integer vector of block memberships.
 #'   - `theta`: Numeric vector of degree parameters.
 #'   - `B`: The scaled `k` by `k` block probability matrix, so that
@@ -92,7 +103,7 @@ simulate_ard_data <- function(
   corr,
   num_good_traits,
   num_bad_traits,
-  expected_degree = n^0.6
+  expected_degree = 0.8 * n^0.6
 ) {
   if (num_good_traits + num_bad_traits < 1) {
     cli::cli_abort("There must be at least one trait.")
@@ -108,9 +119,11 @@ simulate_ard_data <- function(
   Z[cbind(seq_len(n), z)] <- 1
   L <- theta * Z
 
-  # Scale B so that the average expected degree is `expected_degree`
+  # Scale B by the sparsity factor rho so that the average expected degree
+  # is `expected_degree`
   total <- sum(colSums(L) * (B %*% colSums(L)))
-  B <- B * expected_degree * n / total
+  rho <- expected_degree * n / total
+  B <- rho * B
 
   max_theta <- vapply(seq_len(k), function(b) max(theta[z == b]), numeric(1))
   max_prob <- max(outer(max_theta, max_theta) * B)
@@ -129,11 +142,16 @@ simulate_ard_data <- function(
   s_pop <- list(u = Q %*% e$vectors, d = e$values)
 
   X <- s_pop$u %*% diag(sqrt(s_pop$d), nrow = k)
+  X_star <- X / sqrt(rho)
 
   traits <- matrix(nrow = n, ncol = 0)
 
   if (num_good_traits > 0) {
-    good_traits <- generate_traits(X, corr = corr, num_traits = num_good_traits)
+    good_traits <- generate_traits(
+      X_star,
+      corr = corr,
+      num_traits = num_good_traits
+    )
     colnames(good_traits) <- paste0(
       "good",
       left_padded_sequence(seq_len(num_good_traits))
@@ -171,6 +189,9 @@ simulate_ard_data <- function(
     ard = ard,
     traits = traits,
     s_pop = s_pop,
+    X = X,
+    X_star = X_star,
+    rho = rho,
     z = z,
     theta = theta,
     B = B

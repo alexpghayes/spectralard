@@ -39,7 +39,7 @@ pak::pak("alexpghayes/spectralard")
 
 - `estimate_spectrum()` estimates the eigenvectors and eigenvalues of the expected adjacency matrix of a random dot product graph from ARD.
 - `latent_positions()`, `edge_probabilities()`, `estimate_degrees()`, and `eigenvector_centrality()` compute quantities derived from the estimate.
-- `ard_tsls()` estimates endogenous peer effects in the linear-in-means model by two-stage least squares, with standard errors.
+- `ard_tsls()` estimates endogenous peer effects in the linear-in-means model by two-stage least squares, with standard errors. `ard_tsls_corrected()` additionally corrects the moment equations for measurement error in the ARD-based regressors.
 - `sample_graph()` samples undirected networks from an estimate, in memory-bounded chunks.
 - `simulate_ard_data()` samples a network from a degree-corrected stochastic blockmodel, generates traits correlated with the latent positions, and aggregates them into ARD.
 

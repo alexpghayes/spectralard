@@ -86,3 +86,7 @@ fit <- ard_tsls(estimate, y, W, degrees)
 fit
 confint(fit, "peer_effect")
 }
+\seealso{
+\code{\link[=ard_tsls_corrected]{ard_tsls_corrected()}} for a variant that corrects the moment
+equations for measurement error in the ARD-based regressors.
+}

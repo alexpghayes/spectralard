@@ -4,18 +4,22 @@
 \alias{edge_probabilities}
 \title{Estimated edge-probability matrix}
 \usage{
-edge_probabilities(object)
+edge_probabilities(object, clip = FALSE)
 }
 \arguments{
 \item{object}{A \code{SpectralArdEstimate} object from \code{\link[=estimate_spectrum]{estimate_spectrum()}}.}
+
+\item{clip}{Logical. Should entries be clipped to \eqn{[0, 1]}? Defaults to
+\code{FALSE}, which returns \eqn{\tilde P} as defined in the paper.}
 }
 \value{
 An \code{n} by \code{n} symmetric numeric matrix.
 }
 \description{
 Computes \eqn{\tilde P = \tilde U \tilde \Sigma \tilde U^\top}, the
-estimated matrix of edge probabilities. Entries are not clipped to
-\eqn{[0, 1]}.
+estimated matrix of edge probabilities. By default entries are not
+clipped, so estimates can fall below zero or above one. With
+\code{clip = TRUE}, entries are clipped to \eqn{[0, 1]}.
 }
 \details{
 The result is a dense \code{n} by \code{n} matrix. For large networks, prefer
@@ -31,4 +35,6 @@ sim <- simulate_ard_data(
 estimate <- estimate_spectrum(sim$ard, sim$traits, khat = 2)
 P <- edge_probabilities(estimate)
 P[1:5, 1:5]
+range(P)
+range(edge_probabilities(estimate, clip = TRUE))
 }

@@ -10,7 +10,7 @@ simulate_ard_data(
   corr,
   num_good_traits,
   num_bad_traits,
-  expected_degree = n^0.6
+  expected_degree = 0.8 * n^0.6
 )
 }
 \arguments{
@@ -26,7 +26,9 @@ Either a scalar, or a vector with one entry per informative trait.}
 \item{num_bad_traits}{Number of traits uncorrelated with latent positions.}
 
 \item{expected_degree}{Expected average degree of the network. Must be
-small enough that all edge probabilities are at most one.}
+small enough that all edge probabilities are at most one. The default,
+\code{0.8 * n^0.6}, keeps every probability below one for \code{k} up to 5 and
+\code{n} of at least 100. Larger \code{k} or smaller \code{n} may need a smaller value.}
 }
 \value{
 A list with the following elements:
@@ -36,6 +38,11 @@ A list with the following elements:
 \item \code{traits}: The \code{n} by \code{p} matrix of node-level traits.
 \item \code{s_pop}: The eigendecomposition of the expected adjacency matrix
 \eqn{P}, a list with eigenvectors \code{u} (\code{n} by \code{k}) and eigenvalues \code{d}.
+\item \code{X}: The \code{n} by \code{k} latent positions, \code{s_pop$u \%*\% diag(sqrt(s_pop$d))},
+so that \eqn{P = X X^\top}.
+\item \code{X_star}: The unscaled latent positions \code{X / sqrt(rho)}, from which the
+informative traits are generated.
+\item \code{rho}: The sparsity factor.
 \item \code{z}: Integer vector of block memberships.
 \item \code{theta}: Numeric vector of degree parameters.
 \item \code{B}: The scaled \code{k} by \code{k} block probability matrix, so that
@@ -55,9 +62,13 @@ the adjacency matrix is symmetric. The expected adjacency matrix
 product graph.
 }
 \details{
-Informative traits are Gaussian and correlated with a column of the
-latent positions \eqn{X}. Uninformative traits are independent standard
-Gaussian noise.
+Write \eqn{P = \rho X_\star X_\star^\top}, where \eqn{\rho} is the
+sparsity factor that sets the expected degree and \eqn{X_\star} are the
+unscaled latent positions, whose scale does not change with \code{n} or the
+density. Informative traits are Gaussian and correlated with a column of
+\eqn{X_\star}, so they stay on a fixed scale as the network grows or
+becomes sparser. Uninformative traits are independent standard Gaussian
+noise.
 }
 \examples{
 set.seed(42)

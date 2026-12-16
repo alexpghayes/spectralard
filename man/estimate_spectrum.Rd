@@ -4,7 +4,7 @@
 \alias{estimate_spectrum}
 \title{Estimate a low-rank network model from Aggregated Relational Data (ARD)}
 \usage{
-estimate_spectrum(ard, traits, khat)
+estimate_spectrum(ard, traits, khat = NULL)
 }
 \arguments{
 \item{ard}{An \code{n} by \code{p} numeric matrix of Aggregated Relational Data.
@@ -17,8 +17,10 @@ Rows correspond to nodes and columns to traits, in the same order as
 with \code{ard}. Missing data is not allowed.}
 
 \item{khat}{The rank of the network model, a single positive integer no
-larger than the rank of \code{traits}. The rank must be specified: using too
-large a rank adds noise directions to the estimate.}
+larger than the rank of \code{traits}. Defaults to \code{ncol(traits)}. If the
+network model has lower rank than this, the extra dimensions are noise,
+so supplying the rank is recommended when it is known or can be
+estimated, for instance from a scree plot of \code{svd(ard)$d}.}
 }
 \value{
 A \code{SpectralArdEstimate} object, a list with elements

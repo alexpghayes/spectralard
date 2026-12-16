@@ -47,6 +47,8 @@
 #'
 #'   Use [stats::coef()], [stats::vcov()], and [stats::confint()] to extract
 #'   results.
+#' @seealso [ard_tsls_corrected()] for a variant that corrects the moment
+#'   equations for measurement error in the ARD-based regressors.
 #' @export
 #' @examples
 #' set.seed(1)
@@ -144,7 +146,8 @@ ard_tsls <- function(object, y, traits, degrees) {
       vcov = V,
       sigma2 = sigma2,
       residuals = residuals,
-      n = n
+      n = n,
+      method = "baseline"
     ),
     class = "ArdTsls"
   )
@@ -157,6 +160,7 @@ print.ArdTsls <- function(x, ...) {
   ci <- est + c(-1, 1) * stats::qnorm(0.975) * se
   cli::cli_h1("ARD-based 2SLS (linear-in-means)")
   cli::cli_bullets(c(
+    "i" = "Estimator: {x$method}",
     "i" = "Nodes: {.val {x$n}}",
     "i" = "Peer effect: {.val {signif(est, 4)}} (SE {.val {signif(se, 3)}})",
     "i" = "95% CI: [{.val {signif(ci[1], 4)}}, {.val {signif(ci[2], 4)}}]"

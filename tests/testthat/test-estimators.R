@@ -121,7 +121,10 @@ test_that("estimate_spectrum validates inputs", {
   )
 
   sim <- simulate_small()
-  expect_error(estimate_spectrum(sim$ard, sim$traits), "must be specified")
+  expect_equal(
+    ncol(suppressWarnings(estimate_spectrum(sim$ard, sim$traits))$Utilde),
+    ncol(sim$traits)
+  )
   expect_error(estimate_spectrum(sim$ard, sim$traits, khat = 1.5), "integer")
   expect_error(estimate_spectrum(sim$ard, sim$traits, khat = 5), "exceeds")
 
@@ -175,4 +178,131 @@ test_that("ard_tsls rejects an intercept column in traits", {
   W <- cbind(1, sim$traits)
   d <- pmax(Matrix::rowSums(sim$A), 1)
   expect_error(ard_tsls(est, rnorm(300), W, d), "rank deficient")
+})
+
+test_that("edge_probabilities clips only when asked", {
+  set.seed(4)
+  sim <- simulate_ard_data(
+    n = 150,
+    k = 2,
+    corr = 0.7,
+    num_good_traits = 3,
+    num_bad_traits = 0
+  )
+  est <- estimate_spectrum(sim$ard, sim$traits, khat = 2)
+  P <- edge_probabilities(est)
+  P_clip <- edge_probabilities(est, clip = TRUE)
+  expect_equal(P_clip, pmin(pmax(P, 0), 1))
+  expect_true(all(P_clip >= 0 & P_clip <= 1))
+  expect_true(isSymmetric(P_clip))
+  expect_error(edge_probabilities(est, clip = NA), "clip")
+})
+
+corrected_data <- function(seed = 5, n = 300) {
+  set.seed(seed)
+  sim <- simulate_ard_data(
+    n = n,
+    k = 2,
+    corr = 0.8,
+    num_good_traits = 2,
+    num_bad_traits = 0,
+    expected_degree = 0.15 * n
+  )
+  A <- sim$A
+  Matrix::diag(A) <- 1
+  W <- sim$traits
+  d <- Matrix::rowSums(A)
+  X <- sim$s_pop$u %*% diag(sqrt(sim$s_pop$d) / sqrt(mean(sim$s_pop$d) / n))
+  rhs <- 0.5 + W %*% c(0.1, 0.1) + X %*% c(-1, 1) + rnorm(n, sd = 0.1)
+  y <- as.numeric(Matrix::solve(Matrix::Diagonal(n) - 0.4 * A / d, rhs))
+  list(ard = as.matrix(A %*% W), W = W, y = y, d = d)
+}
+
+test_that("ard_tsls_corrected without correction is ordinary 2SLS", {
+  dat <- corrected_data()
+  fit <- ard_tsls_corrected(dat$ard, dat$W, dat$y, dat$d, correction = "none")
+
+  # Rebuild the calibration-only regressors and instruments directly
+  Q <- dat$ard
+  W <- dat$W
+  d <- dat$d
+  M <- crossprod(W, Q)
+  M <- (M + t(M)) / 2
+  P_hat <- Q %*% solve(M, t(Q))
+  B <- cbind(1, W)
+  b <- qr.coef(qr(B), dat$y)
+  r <- qr.resid(qr(B), dat$y)
+  peer <- (P_hat %*% r) / d + cbind(1, Q / d) %*% b
+  X <- cbind(1, W, Q / mean(d), peer)
+  R <- cbind(1, W, Q / mean(d), Q / d)
+  PR <- R %*% solve(crossprod(R), t(R))
+  theta <- solve(t(X) %*% PR %*% X, t(X) %*% PR %*% dat$y)
+  expect_equal(unname(coef(fit)), as.numeric(theta), tolerance = 1e-8)
+})
+
+test_that("ard_tsls_corrected returns labelled, symmetric output", {
+  dat <- corrected_data()
+  for (correction in c("full", "none")) {
+    for (edges in c("bernoulli", "poisson")) {
+      fit <- ard_tsls_corrected(dat$ard, dat$W, dat$y, dat$d, edges, correction)
+      expect_s3_class(fit, "ArdTsls")
+      expect_equal(names(coef(fit))[length(coef(fit))], "peer_effect")
+      expect_true(isSymmetric(unname(vcov(fit))))
+      expect_equal(
+        fit$method,
+        if (correction == "full") "corrected" else "uncorrected"
+      )
+    }
+  }
+  fit <- ard_tsls_corrected(dat$ard, dat$W, dat$y, dat$d)
+  expect_lt(abs(coef(fit)[["peer_effect"]] - 0.4), 0.2)
+})
+
+test_that("ard_tsls_corrected validates inputs", {
+  dat <- corrected_data()
+  expect_error(
+    ard_tsls_corrected(dat$ard, dat$W, dat$y, replace(dat$d, 1, 0)),
+    "positive"
+  )
+  expect_error(ard_tsls_corrected(dat$ard, dat$W, dat$y[-1], dat$d), "length")
+  expect_error(
+    ard_tsls_corrected(-dat$ard, dat$W, dat$y, dat$d),
+    "positive definite"
+  )
+})
+
+test_that("simulate_ard_data defaults are feasible for k up to 5", {
+  for (seed in 1:20) {
+    set.seed(seed)
+    expect_no_error(simulate_ard_data(100, 5, 0.75, 5, 0))
+  }
+})
+
+test_that("karnataka_villages is a simple graph with one edge per pair", {
+  g <- karnataka_villages
+  expect_false(igraph::is_directed(g))
+  expect_true(igraph::is_simple(g))
+  expect_equal(igraph::vcount(g), 16228)
+  expect_equal(igraph::ecount(g), 141218)
+
+  edges <- igraph::as_data_frame(g, what = "edges")
+  types <- as.matrix(edges[, 5:16])
+  expect_equal(edges$relationships, as.integer(rowSums(types)))
+  expect_true(all(edges$relationships >= 1))
+
+  village_3 <- igraph::induced_subgraph(g, which(igraph::V(g)$village == 3))
+  expect_equal(range(igraph::as_adjacency_matrix(village_3)@x), c(1, 1))
+})
+
+test_that("simulated traits stay on a fixed scale as n grows", {
+  trait_sd <- function(n) {
+    set.seed(6)
+    sim <- simulate_ard_data(n, 3, 0.8, 3, 0)
+    expect_equal(sim$X, sqrt(sim$rho) * sim$X_star)
+    expect_equal(tcrossprod(sim$X), sim$s_pop$u %*% diag(sim$s_pop$d) %*% t(sim$s_pop$u))
+    mean(apply(sim$traits, 2, stats::sd))
+  }
+  small <- trait_sd(200)
+  large <- trait_sd(2000)
+  expect_lt(abs(log(large / small)), log(1.25))
 })

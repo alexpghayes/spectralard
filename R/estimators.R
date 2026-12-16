@@ -85,8 +85,10 @@ psd_sqrt <- function(S) {
 #' @param traits An `n` by `p` numeric matrix of node-level traits, aligned
 #'   with `ard`. Missing data is not allowed.
 #' @param khat The rank of the network model, a single positive integer no
-#'   larger than the rank of `traits`. The rank must be specified: using too
-#'   large a rank adds noise directions to the estimate.
+#'   larger than the rank of `traits`. Defaults to `ncol(traits)`. If the
+#'   network model has lower rank than this, the extra dimensions are noise,
+#'   so supplying the rank is recommended when it is known or can be
+#'   estimated, for instance from a scree plot of `svd(ard)$d`.
 #'
 #' @returns A `SpectralArdEstimate` object, a list with elements
 #'   - `Utilde`: `n` by `khat` matrix of estimated eigenvectors.
@@ -124,7 +126,7 @@ psd_sqrt <- function(S) {
 #' # 4. Sample a new graph from the estimate
 #' g <- sample_graph(estimate)
 #' g
-estimate_spectrum <- function(ard, traits, khat) {
+estimate_spectrum <- function(ard, traits, khat = NULL) {
   ard <- as_numeric_matrix(ard, "ard")
   traits <- as_numeric_matrix(traits, "traits")
 
@@ -134,11 +136,8 @@ estimate_spectrum <- function(ard, traits, khat) {
     )
   }
 
-  if (missing(khat)) {
-    cli::cli_abort(c(
-      "{.arg khat} must be specified.",
-      "i" = "Inspect {.code svd(ard)$d} or a scree plot to choose the rank."
-    ))
+  if (is.null(khat)) {
+    khat <- ncol(traits)
   }
 
   if (
@@ -233,14 +232,17 @@ latent_positions <- function(object) {
 #' Estimated edge-probability matrix
 #'
 #' Computes \eqn{\tilde P = \tilde U \tilde \Sigma \tilde U^\top}, the
-#' estimated matrix of edge probabilities. Entries are not clipped to
-#' \eqn{[0, 1]}.
+#' estimated matrix of edge probabilities. By default entries are not
+#' clipped, so estimates can fall below zero or above one. With
+#' `clip = TRUE`, entries are clipped to \eqn{[0, 1]}.
 #'
 #' The result is a dense `n` by `n` matrix. For large networks, prefer
 #' functions that use the low-rank factors directly, such as
 #' [estimate_degrees()].
 #'
 #' @inheritParams latent_positions
+#' @param clip Logical. Should entries be clipped to \eqn{[0, 1]}? Defaults to
+#'   `FALSE`, which returns \eqn{\tilde P} as defined in the paper.
 #'
 #' @return An `n` by `n` symmetric numeric matrix.
 #' @export
@@ -253,10 +255,19 @@ latent_positions <- function(object) {
 #' estimate <- estimate_spectrum(sim$ard, sim$traits, khat = 2)
 #' P <- edge_probabilities(estimate)
 #' P[1:5, 1:5]
-edge_probabilities <- function(object) {
+#' range(P)
+#' range(edge_probabilities(estimate, clip = TRUE))
+edge_probabilities <- function(object, clip = FALSE) {
   check_estimate(object)
+  if (!is.logical(clip) || length(clip) != 1 || is.na(clip)) {
+    cli::cli_abort("{.arg clip} must be {.code TRUE} or {.code FALSE}.")
+  }
   P <- object$Utilde %*% tcrossprod(object$Sigmatilde, object$Utilde)
-  (P + t(P)) / 2
+  P <- (P + t(P)) / 2
+  if (clip) {
+    P <- pmin(pmax(P, 0), 1)
+  }
+  P
 }
 
 #' Estimate node degrees from ARD
