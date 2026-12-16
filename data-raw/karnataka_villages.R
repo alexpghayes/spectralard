@@ -2,11 +2,11 @@
 # data (Banerjee, Chandrasekhar, Duflo, and Jackson). These are the networks
 # used in the semi-synthetic experiments of the accompanying paper.
 #
-# The raw files are not part of this repository: wave2_covars_9Nov2016.dta
-# contains household GPS coordinates and HH_Covariates.dta contains door
-# numbers, map identifiers and free-text interviewer comments, none of which
-# are distributed. Point `raw_dir` at the "MicroFinance Wave 2" directory,
-# which needs Graphs.mat, HH_Covariates.dta and wave2_covars_9Nov2016.dta.
+# The raw files are in data-raw/MicroFinance Wave 2/, so you can clean them
+# differently. They are excluded from the built package. This script uses
+# Graphs.mat, HH_Covariates.dta and wave2_covars_9Nov2016.dta; the other files
+# (individual covariates, household rosters, village-level PRA covariates)
+# are included for other analyses. Run this script from the package root.
 #
 # Graphs.mat holds, for each village, 13 symmetric 0/1 household adjacency
 # matrices, one per survey question. Layer 12 ("locleader") is empty. Villages
@@ -15,10 +15,7 @@
 library(dplyr)
 library(tidygraph)
 
-raw_dir <- Sys.getenv(
-  "KARNATAKA_RAW_DIR",
-  "../ard-trait-selection/data-raw/Network Data/MicroFinance Wave 2"
-)
+raw_dir <- file.path("data-raw", "MicroFinance Wave 2")
 
 layer_codes <- c(
   "visitgo",

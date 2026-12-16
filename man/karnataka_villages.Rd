@@ -44,6 +44,9 @@ Edge data:
 \item{seek_advice}{Seeks advice on decisions from the other.}
 \item{give_advice}{Gives advice to the other.}
 }
+
+The raw survey files and the script that builds this dataset are in the
+\verb{data-raw/} directory of the package's source repository.
 }
 \source{
 Banerjee, A., Chandrasekhar, A. G., Duflo, E., and Jackson, M. O.

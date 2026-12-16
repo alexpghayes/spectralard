@@ -58,6 +58,9 @@
 #'     \item{give_advice}{Gives advice to the other.}
 #'   }
 #'
+#' The raw survey files and the script that builds this dataset are in the
+#' `data-raw/` directory of the package's source repository.
+#'
 #' @source Banerjee, A., Chandrasekhar, A. G., Duflo, E., and Jackson, M. O.
 #'   (2013). The diffusion of microfinance. *Science*, 341(6144), 1236498.
 #'   \doi{10.1126/science.1236498}. Wave 2 network and household data.

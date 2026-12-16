@@ -1,3 +1,10 @@
+# spectralard 0.1.1
+
+* The raw Wave 2 Karnataka microfinance survey files are now in
+  `data-raw/MicroFinance Wave 2/` in the source repository, together with the
+  script that builds `karnataka_villages`, so you can clean them yourself.
+  They are not part of the built package.
+
 # spectralard 0.1.0
 
 * Initial CRAN submission.
