@@ -97,6 +97,7 @@ fit
 #> ℹ Estimator: baseline
 #> ℹ Nodes: 1500
 #> ℹ Standard errors: HC1
+#> ℹ Degrees: observed
 #> ℹ Peer effect: 0.4101 (SE 0.0712)
 #> ℹ 95% CI: [0.2706, 0.5496]
 confint(fit, "peer_effect")

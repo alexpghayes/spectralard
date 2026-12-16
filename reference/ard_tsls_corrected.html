@@ -143,6 +143,32 @@ standard errors from the centered moment contributions.</p>
 with \(n^2\).</p>
     </div>
     <div class="section level2">
+    <h2 id="matching-degrees-to-the-edge-probabilities">Matching degrees to the edge probabilities<a class="anchor" aria-label="anchor" href="#matching-degrees-to-the-edge-probabilities"></a></h2>
+
+
+<p>Dividing smooth estimated edge probabilities by noisy observed degrees
+creates measurement error that every instrument shares, which biases plain
+2SLS towards zero (see the section with the same name in <code><a href="ard_tsls.html">ard_tsls()</a></code>).
+This estimator uses the observed degrees but accounts for the mismatch in
+two ways:</p><ul><li><p><strong>Calibration.</strong> The part of <code>y</code> explained by an intercept and the
+traits is averaged with the observed mean peer traits <code>ard / degrees</code>.
+Their numerator and denominator come from the same realized edges, as in
+the true peer average, so their noise largely cancels. Only the residual
+part of <code>y</code> is averaged with \(D^{-1} \hat P\).</p></li>
+<li><p><strong>Covariance correction.</strong> The first-order error in the remaining
+\(D^{-1} \hat P\) term is linearized in the edges, including the
+derivative of \(1 / d_i\) with respect to node \(i\)'s own edges,
+and its covariance with the instruments is subtracted from the moment
+equations.</p></li>
+</ul><p>Both steps assume that <code>degrees</code> are the observed degrees, the row sums of
+the same network that produced <code>ard</code>. Do not substitute other degrees:</p><ul><li><p>Fitted degrees \(\hat P 1\) make <code>ard / degrees</code> span the intercept,
+so the instruments are collinear and the estimator stops with an error.</p></li>
+<li><p>Expected degrees run, but the covariance correction then models the wrong
+error. In sparse simulations with a peer effect of 0.8, expected degrees
+left a bias of -0.1 to -0.16 with near-zero coverage, while observed degrees
+gave a bias below 0.01 and nominal coverage.</p></li>
+</ul></div>
+    <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
     <div class="dont-index"><p><code><a href="ard_tsls.html">ard_tsls()</a></code> for the estimator analyzed in the paper's main text.</p></div>
     </div>

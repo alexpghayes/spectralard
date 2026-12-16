@@ -108,6 +108,40 @@ sandwich standard errors from the centered moment contributions.
 The computation forms several dense `n` by `n` matrices, so memory grows
 with \\n^2\\.
 
+## Matching degrees to the edge probabilities
+
+Dividing smooth estimated edge probabilities by noisy observed degrees
+creates measurement error that every instrument shares, which biases
+plain 2SLS towards zero (see the section with the same name in
+[`ard_tsls()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls.md)).
+This estimator uses the observed degrees but accounts for the mismatch
+in two ways:
+
+- **Calibration.** The part of `y` explained by an intercept and the
+  traits is averaged with the observed mean peer traits `ard / degrees`.
+  Their numerator and denominator come from the same realized edges, as
+  in the true peer average, so their noise largely cancels. Only the
+  residual part of `y` is averaged with \\D^{-1} \hat P\\.
+
+- **Covariance correction.** The first-order error in the remaining
+  \\D^{-1} \hat P\\ term is linearized in the edges, including the
+  derivative of \\1 / d_i\\ with respect to node \\i\\'s own edges, and
+  its covariance with the instruments is subtracted from the moment
+  equations.
+
+Both steps assume that `degrees` are the observed degrees, the row sums
+of the same network that produced `ard`. Do not substitute other
+degrees:
+
+- Fitted degrees \\\hat P 1\\ make `ard / degrees` span the intercept,
+  so the instruments are collinear and the estimator stops with an
+  error.
+
+- Expected degrees run, but the covariance correction then models the
+  wrong error. In sparse simulations with a peer effect of 0.8, expected
+  degrees left a bias of -0.1 to -0.16 with near-zero coverage, while
+  observed degrees gave a bias below 0.01 and nominal coverage.
+
 ## See also
 
 [`ard_tsls()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls.md)

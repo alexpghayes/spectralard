@@ -3,6 +3,24 @@
 ## spectralard 0.1.1
 
 - [`ard_tsls()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls.md)
+  gains `normalization = c("observed", "fitted")`. With `"fitted"`, the
+  estimated edge probabilities are divided by the fitted degrees rather
+  than the observed ones, and `degrees` is no longer needed. Observed
+  degrees can bias the peer effect towards zero even when the edge
+  probabilities are known exactly. Both help pages now explain how a
+  mismatch between degrees and edge probabilities biases plain 2SLS and
+  how
+  [`ard_tsls_corrected()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls_corrected.md)
+  accounts for it.
+- [`ard_tsls()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls.md)
+  and
+  [`ard_tsls_corrected()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls_corrected.md)
+  explain numerically singular systems instead of failing with base R’s
+  “computationally singular” error.
+  [`ard_tsls_corrected()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls_corrected.md)
+  stops early if `degrees` make the instruments collinear, as fitted
+  degrees do.
+- [`ard_tsls()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls.md)
   now reports heteroskedasticity-robust standard errors by default. The
   new `vcov_type` argument chooses `"HC1"` (the default), `"HC0"`, or
   `"classical"`, the homoskedastic formula used previously.
