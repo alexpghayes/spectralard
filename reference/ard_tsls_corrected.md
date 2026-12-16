@@ -139,6 +139,7 @@ fit
 #> ── ARD-based 2SLS (linear-in-means) ────────────────────────────────────────────
 #> ℹ Estimator: corrected
 #> ℹ Nodes: 400
+#> ℹ Standard errors: sandwich
 #> ℹ Peer effect: 0.3584 (SE 0.0525)
 #> ℹ 95% CI: [0.2554, 0.4613]
 confint(fit, "peer_effect")

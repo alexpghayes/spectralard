@@ -52,7 +52,7 @@ degrees, traits, and outcomes.</p>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">ard_tsls</span><span class="op">(</span><span class="va">object</span>, <span class="va">y</span>, <span class="va">traits</span>, <span class="va">degrees</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">ard_tsls</span><span class="op">(</span><span class="va">object</span>, <span class="va">y</span>, <span class="va">traits</span>, <span class="va">degrees</span>, vcov_type <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"HC1"</span>, <span class="st">"HC0"</span>, <span class="st">"classical"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -77,13 +77,20 @@ contain a constant column, since the intercept is included separately.</p></dd>
 <dd><p>A numeric vector of the observed degrees, of length <code>n</code>.
 All degrees must be positive.</p></dd>
 
+
+<dt id="arg-vcov-type">vcov_type<a class="anchor" aria-label="anchor" href="#arg-vcov-type"></a></dt>
+<dd><p>The covariance estimator: <code>"HC1"</code> (the default) or
+<code>"HC0"</code> for heteroskedasticity-robust standard errors, or <code>"classical"</code>
+for the homoskedastic formula from the paper.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>An <code>ArdTsls</code> object, a list with elements</p><ul><li><p><code>coefficients</code>: named vector of estimates. <code>peer_effect</code> is the
 endogenous peer coefficient \(\beta_{gy}\).</p></li>
-<li><p><code>vcov</code>: the estimated covariance matrix
-\(\hat\sigma^2 (\tilde Z^\top \tilde Z)^{-1}\).</p></li>
+<li><p><code>vcov</code>: the estimated covariance matrix, of the type given by
+<code>vcov_type</code>.</p></li>
+<li><p><code>vcov_type</code>: the covariance estimator used.</p></li>
 <li><p><code>sigma2</code>: the residual variance estimate \(\hat\sigma^2\).</p></li>
 <li><p><code>residuals</code>, <code>n</code>.</p></li>
 </ul><p>Use <code><a href="https://rdrr.io/r/stats/coef.html" class="external-link">stats::coef()</a></code>, <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">stats::vcov()</a></code>, and <code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">stats::confint()</a></code> to extract
@@ -103,9 +110,15 @@ and the estimator is
 \(\tilde\theta = (\tilde Z^\top P_H \tilde Z)^{-1} \tilde Z^\top P_H y\),
 with \(P_H\) the orthogonal projection onto the column space of
 \(\tilde H\). Redundant instrument columns are allowed.</p>
-<p>The standard error of the peer effect is the square root of
-\(\hat V_{gy} = \hat\sigma^2 [(\tilde Z^\top \tilde Z)^{-1}]_{gy,gy}\),
-with \(\hat\sigma^2 = n^{-1} \|y - \tilde Z \tilde\theta\|^2\). Only the
+<p>By default, standard errors are heteroskedasticity-robust. With
+\(\hat Z = P_H \tilde Z\) and residuals
+\(\hat\epsilon = y - \tilde Z \tilde\theta\), the HC0 covariance is
+$$(\hat Z^\top \hat Z)^{-1} \hat Z^\top \mathrm{diag}(\hat\epsilon^2)
+  \hat Z (\hat Z^\top \hat Z)^{-1},$$
+and HC1 multiplies it by \(n / (n - q)\), where \(q\) is the number of
+coefficients. <code>vcov_type = "classical"</code> instead uses the homoskedastic
+formula from the paper, \(\hat\sigma^2 (\tilde Z^\top \tilde Z)^{-1}\)
+with \(\hat\sigma^2 = n^{-1} \|\hat\epsilon\|^2\). Only the
 peer effect, intercept, and trait coefficients have a direct
 interpretation: the latent-position coefficients are identified only up to
 the rotation of \(\tilde X\).</p>
@@ -145,11 +158,12 @@ equations for measurement error in the ARD-based regressors.</p></div>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">──</span> <span style="font-weight: bold;">ARD-based 2SLS (linear-in-means)</span> <span style="color: #00BBBB;">────────────────────────────────────────────</span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Estimator: baseline</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Nodes: <span style="color: #0000BB;">1000</span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Peer effect: <span style="color: #0000BB;">0.4494</span> (SE <span style="color: #0000BB;">0.0712</span>)</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> 95% CI: [<span style="color: #0000BB;">0.3098</span>, <span style="color: #0000BB;">0.589</span>]</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Standard errors: HC1</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Peer effect: <span style="color: #0000BB;">0.4494</span> (SE <span style="color: #0000BB;">0.0718</span>)</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> 95% CI: [<span style="color: #0000BB;">0.3087</span>, <span style="color: #0000BB;">0.5902</span>]</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">fit</span>, <span class="st">"peer_effect"</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                 2.5 %    97.5 %</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> peer_effect 0.3098251 0.5890165</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                2.5 %    97.5 %</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> peer_effect 0.308679 0.5901626</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

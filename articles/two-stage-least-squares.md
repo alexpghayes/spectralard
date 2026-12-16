@@ -96,11 +96,12 @@ fit
 #> ── ARD-based 2SLS (linear-in-means) ────────────────────────────────────────────
 #> ℹ Estimator: baseline
 #> ℹ Nodes: 1500
-#> ℹ Peer effect: 0.4101 (SE 0.0696)
-#> ℹ 95% CI: [0.2737, 0.5465]
+#> ℹ Standard errors: HC1
+#> ℹ Peer effect: 0.4101 (SE 0.0712)
+#> ℹ 95% CI: [0.2706, 0.5496]
 confint(fit, "peer_effect")
-#>                2.5 %    97.5 %
-#> peer_effect 0.273657 0.5464834
+#>                 2.5 %    97.5 %
+#> peer_effect 0.2705697 0.5495707
 ```
 
 The confidence interval for the peer effect should cover the true value

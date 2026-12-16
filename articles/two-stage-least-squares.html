@@ -163,11 +163,12 @@ ARD matrix suggest two dimensions.</p>
 <span><span class="co">#&gt; <span style="color: #00BBBB;">──</span> <span style="font-weight: bold;">ARD-based 2SLS (linear-in-means)</span> <span style="color: #00BBBB;">────────────────────────────────────────────</span></span></span>
 <span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Estimator: baseline</span></span>
 <span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Nodes: <span style="color: #0000BB;">1500</span></span></span>
-<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Peer effect: <span style="color: #0000BB;">0.4101</span> (SE <span style="color: #0000BB;">0.0696</span>)</span></span>
-<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> 95% CI: [<span style="color: #0000BB;">0.2737</span>, <span style="color: #0000BB;">0.5465</span>]</span></span>
+<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Standard errors: HC1</span></span>
+<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Peer effect: <span style="color: #0000BB;">0.4101</span> (SE <span style="color: #0000BB;">0.0712</span>)</span></span>
+<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> 95% CI: [<span style="color: #0000BB;">0.2706</span>, <span style="color: #0000BB;">0.5496</span>]</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">fit</span>, <span class="st">"peer_effect"</span><span class="op">)</span></span>
-<span><span class="co">#&gt;                2.5 %    97.5 %</span></span>
-<span><span class="co">#&gt; peer_effect 0.273657 0.5464834</span></span></code></pre></div>
+<span><span class="co">#&gt;                 2.5 %    97.5 %</span></span>
+<span><span class="co">#&gt; peer_effect 0.2705697 0.5495707</span></span></code></pre></div>
 <p>The confidence interval for the peer effect should cover the true
 value 0.4 about 95% of the time. The intercept and trait coefficients
 are also consistently estimated, although here they are imprecise

@@ -59,8 +59,8 @@ head(estimate_degrees(estimate))
 # 4. Sample a new graph from the estimate
 g <- sample_graph(estimate)
 g
-#> IGRAPH d0785fb U--- 200 2059 -- 
-#> + edges from d0785fb:
+#> IGRAPH 59b1d6d U--- 200 2059 -- 
+#> + edges from 59b1d6d:
 #>  [1]  5-- 6  1-- 9  1--11  5--12  8--12  2--13  9--13  6--15  8--15  1--16
 #> [11]  6--16  5--17 10--17  5--18  7--18 17--18  2--19  9--19  3--20 13--20
 #> [21] 16--20 19--20  9--21 13--21 14--21  1--23  5--24  6--24 17--24 14--25
