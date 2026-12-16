@@ -2,13 +2,17 @@
 #'
 #' Estimates the linear-in-means model without contextual peer effects,
 #' \deqn{y_i = \beta_0 + W_i \beta_W + x_i^\top \beta_X + \beta_{gy} G_{i\cdot} y + \epsilon_i,}
-#' where \eqn{G = D^{-1} A} averages over neighbors, using only ARD, observed
-#' degrees, traits, and outcomes.
+#' where \eqn{G = D^{-1} A} averages over neighbors, using only ARD, degrees,
+#' traits, and outcomes.
 #'
 #' The unknown averaging operator is replaced by
-#' \eqn{\tilde G = D^{-1} \tilde P}, where \eqn{\tilde P} is the estimated
-#' edge-probability matrix (see [edge_probabilities()]) and \eqn{D} holds the
-#' observed degrees. With \eqn{\tilde X} the estimated latent positions, the
+#' \eqn{\tilde G = \tilde D^{-1} \tilde P}, where \eqn{\tilde P} is the
+#' estimated edge-probability matrix (see [edge_probabilities()]). With
+#' `normalization = "observed"`, \eqn{\tilde D} holds the observed degrees, as
+#' in the paper. With `normalization = "fitted"`, it holds the fitted degrees
+#' \eqn{\tilde P 1} (see [estimate_degrees()]), so that the rows of
+#' \eqn{\tilde G} sum to one. With \eqn{\tilde X} the estimated latent
+#' positions, the
 #' regressor and instrument matrices are
 #' \deqn{\tilde Z = [1, W, \tilde X, \tilde G y], \qquad
 #'   \tilde H = [1, W, \tilde G W, \tilde X, \tilde G \tilde X, \tilde G^2 W,
@@ -17,6 +21,35 @@
 #' \eqn{\tilde\theta = (\tilde Z^\top P_H \tilde Z)^{-1} \tilde Z^\top P_H y},
 #' with \eqn{P_H} the orthogonal projection onto the column space of
 #' \eqn{\tilde H}. Redundant instrument columns are allowed.
+#'
+#' @section Matching degrees to the edge probabilities:
+#' The operator \eqn{\tilde D^{-1} \tilde P} should pair a smooth numerator
+#' with a smooth denominator. The true peer average
+#' \eqn{(A y)_i / d_i} pairs a noisy numerator with a noisy denominator, and
+#' because both come from node \eqn{i}'s realized edges, much of their noise
+#' cancels in the ratio. Dividing the smooth \eqn{(\tilde P y)_i} by the
+#' observed degree \eqn{d_i} breaks that pairing: the regressor becomes
+#' \deqn{\frac{(\tilde P y)_i}{d_i} =
+#'   \frac{(\tilde P y)_i}{\bar d_i} \cdot \frac{\bar d_i}{d_i},}
+#' where \eqn{\bar d_i} is node \eqn{i}'s expected degree. The factor
+#' \eqn{\bar d_i / d_i} is measurement error with no counterpart in the true
+#' peer average. Every instrument (\eqn{\tilde G W}, \eqn{\tilde G \tilde X},
+#' and so on) carries the same \eqn{1 / d_i} factor, so the instruments are
+#' correlated with that error and 2SLS cannot remove it. The estimated peer
+#' effect is then pulled towards zero.
+#'
+#' This bias does not come from estimating \eqn{P}: it appears even when
+#' \eqn{\tilde P} is the true expected adjacency matrix, and it shrinks only
+#' slowly as the network grows. In simulations with the true \eqn{P},
+#' dividing by observed degrees pulled a peer effect of 0.8 to between 0.02
+#' and 0.08 at every sample size tried, while dividing by expected degrees gave
+#' essentially unbiased estimates. With estimated \eqn{\tilde P},
+#' `normalization = "fitted"` removes most of this bias in sparse networks,
+#' though confidence intervals can still undercover. Other sources of error,
+#' such as imperfect latent controls, remain.
+#'
+#' [ard_tsls_corrected()] keeps the observed degrees and instead accounts for
+#' the mismatch; see the section with the same name on its help page.
 #'
 #' By default, standard errors are heteroskedasticity-robust. With
 #' \eqn{\hat Z = P_H \tilde Z} and residuals
@@ -41,7 +74,12 @@
 #'   outcome model, usually the traits used to construct the ARD. Must not
 #'   contain a constant column, since the intercept is included separately.
 #' @param degrees A numeric vector of the observed degrees, of length `n`.
-#'   All degrees must be positive.
+#'   All degrees must be positive. Required when
+#'   `normalization = "observed"` and ignored otherwise.
+#' @param normalization How to normalize \eqn{\tilde P} into an averaging
+#'   operator: `"observed"` (the default, as in the paper) divides by the
+#'   observed degrees, and `"fitted"` divides by the fitted degrees
+#'   \eqn{\tilde P 1}, which must all be positive.
 #' @param vcov_type The covariance estimator: `"HC1"` (the default) or
 #'   `"HC0"` for heteroskedasticity-robust standard errors, or `"classical"`
 #'   for the homoskedastic formula from the paper.
@@ -52,6 +90,7 @@
 #'   - `vcov`: the estimated covariance matrix, of the type given by
 #'     `vcov_type`.
 #'   - `vcov_type`: the covariance estimator used.
+#'   - `normalization`: the degrees used to normalize \eqn{\tilde P}.
 #'   - `sigma2`: the residual variance estimate \eqn{\hat\sigma^2}.
 #'   - `residuals`, `n`.
 #'
@@ -82,14 +121,19 @@
 #' fit <- ard_tsls(estimate, y, W, degrees)
 #' fit
 #' confint(fit, "peer_effect")
+#'
+#' # Normalize by fitted rather than observed degrees
+#' ard_tsls(estimate, y, W, normalization = "fitted")
 ard_tsls <- function(
   object,
   y,
   traits,
-  degrees,
+  degrees = NULL,
+  normalization = c("observed", "fitted"),
   vcov_type = c("HC1", "HC0", "classical")
 ) {
   check_estimate(object)
+  normalization <- match.arg(normalization)
   vcov_type <- match.arg(vcov_type)
 
   U <- object$Utilde
@@ -105,15 +149,31 @@ ard_tsls <- function(
   if (nrow(traits) != n) {
     cli::cli_abort("{.arg traits} must have {n} rows.")
   }
-  degrees <- as.numeric(degrees)
-  if (length(degrees) != n || anyNA(degrees) || any(degrees <= 0)) {
-    cli::cli_abort(
-      "{.arg degrees} must be a vector of {n} positive observed degrees."
-    )
-  }
 
   y <- as.numeric(y)
   US <- U %*% object$Sigmatilde
+
+  if (normalization == "observed") {
+    if (is.null(degrees)) {
+      cli::cli_abort(
+        "{.arg degrees} is required when {.code normalization = \"observed\"}."
+      )
+    }
+    degrees <- as.numeric(degrees)
+    if (length(degrees) != n || anyNA(degrees) || any(degrees <= 0)) {
+      cli::cli_abort(
+        "{.arg degrees} must be a vector of {n} positive observed degrees."
+      )
+    }
+  } else {
+    degrees <- as.numeric(US %*% colSums(U))
+    if (any(degrees <= 0)) {
+      cli::cli_abort(c(
+        "{sum(degrees <= 0)} fitted degree{?s} {?is/are} not positive.",
+        "i" = "Use {.code normalization = \"observed\"} with observed degrees."
+      ))
+    }
+  }
   Gtilde <- function(M) (US %*% crossprod(U, M)) / degrees
 
   Xtilde <- latent_positions(object)
@@ -149,16 +209,33 @@ ard_tsls <- function(
     )
   }
 
-  theta <- as.numeric(solve(crossprod(PZ, Z), crossprod(PZ, y)))
+  theta <- as.numeric(solve_or_abort(
+    crossprod(PZ, Z),
+    crossprod(PZ, y),
+    "The 2SLS system is numerically singular, so the coefficients are not identified in this sample.",
+    c(
+      "i" = "The instruments barely move the peer average {.code Gtilde y} beyond the other regressors.",
+      "i" = "This is most common in small or sparse networks. Fewer latent dimensions ({.arg khat}) or more informative traits can help."
+    ),
+    call = environment()
+  ))
   names(theta) <- colnames(Z)
 
   residuals <- as.numeric(y - Z %*% theta)
   sigma2 <- sum(residuals^2) / n
 
   if (vcov_type == "classical") {
-    V <- sigma2 * solve(crossprod(Z))
+    V <- sigma2 * solve_or_abort(
+      crossprod(Z),
+      message = "The regressor matrix is numerically singular.",
+      call = environment()
+    )
   } else {
-    bread <- solve(crossprod(PZ))
+    bread <- solve_or_abort(
+      crossprod(PZ),
+      message = "The projected regressor matrix is numerically singular.",
+      call = environment()
+    )
     V <- bread %*% crossprod(PZ * residuals) %*% bread
     if (vcov_type == "HC1") {
       V <- V * n / (n - ncol(Z))
@@ -172,6 +249,7 @@ ard_tsls <- function(
       coefficients = theta,
       vcov = V,
       vcov_type = vcov_type,
+      normalization = normalization,
       sigma2 = sigma2,
       residuals = residuals,
       n = n,
@@ -191,6 +269,7 @@ print.ArdTsls <- function(x, ...) {
     "i" = "Estimator: {x$method}",
     "i" = "Nodes: {.val {x$n}}",
     "i" = "Standard errors: {x$vcov_type}",
+    "i" = if (!is.null(x$normalization)) "Degrees: {x$normalization}",
     "i" = "Peer effect: {.val {signif(est, 4)}} (SE {.val {signif(se, 3)}})",
     "i" = "95% CI: [{.val {signif(ci[1], 4)}}, {.val {signif(ci[2], 4)}}]"
   ))
@@ -219,4 +298,19 @@ confint.ArdTsls <- function(object, parm, level = 0.95, ...) {
   pct <- paste(format(100 * c(1 - level, 1 + level) / 2, trim = TRUE), "%")
   dimnames(out) <- list(parm, pct)
   out
+}
+
+# solve(), with an informative error instead of base R's "computationally
+# singular" message
+solve_or_abort <- function(a, b, message, hints = character(), call) {
+  tryCatch(
+    if (missing(b)) solve(a) else solve(a, b),
+    error = function(e) {
+      rcond_text <- format(signif(rcond(a), 2))
+      cli::cli_abort(
+        c(message, hints, "i" = "Reciprocal condition number: {rcond_text}."),
+        call = call
+      )
+    }
+  )
 }

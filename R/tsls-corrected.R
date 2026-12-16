@@ -50,6 +50,33 @@
 #' The computation forms several dense `n` by `n` matrices, so memory grows
 #' with \eqn{n^2}.
 #'
+#' @section Matching degrees to the edge probabilities:
+#' Dividing smooth estimated edge probabilities by noisy observed degrees
+#' creates measurement error that every instrument shares, which biases plain
+#' 2SLS towards zero (see the section with the same name in [ard_tsls()]).
+#' This estimator uses the observed degrees but accounts for the mismatch in
+#' two ways:
+#'
+#' - **Calibration.** The part of `y` explained by an intercept and the
+#'   traits is averaged with the observed mean peer traits `ard / degrees`.
+#'   Their numerator and denominator come from the same realized edges, as in
+#'   the true peer average, so their noise largely cancels. Only the residual
+#'   part of `y` is averaged with \eqn{D^{-1} \hat P}.
+#' - **Covariance correction.** The first-order error in the remaining
+#'   \eqn{D^{-1} \hat P} term is linearized in the edges, including the
+#'   derivative of \eqn{1 / d_i} with respect to node \eqn{i}'s own edges,
+#'   and its covariance with the instruments is subtracted from the moment
+#'   equations.
+#'
+#' Both steps assume that `degrees` are the observed degrees, the row sums of
+#' the same network that produced `ard`. Do not substitute other degrees:
+#' - Fitted degrees \eqn{\hat P 1} make `ard / degrees` span the intercept,
+#'   so the instruments are collinear and the estimator stops with an error.
+#' - Expected degrees run, but the covariance correction then models the wrong
+#'   error. In sparse simulations with a peer effect of 0.8, expected degrees
+#'   left a bias of -0.1 to -0.16 with near-zero coverage, while observed degrees
+#'   gave a bias below 0.01 and nominal coverage.
+#'
 #' @param ard An `n` by `p` matrix of ARD counts, including self-loops.
 #' @param traits The `n` by `p` matrix of traits used to construct `ard`. Must
 #'   not contain a constant column.
@@ -139,6 +166,13 @@ ard_tsls_corrected <- function(
   }
 
   R <- frame$instruments
+  if (qr(R)$rank < ncol(R)) {
+    cli::cli_abort(c(
+      "The instruments are collinear.",
+      "i" = "This happens when {.arg degrees} are the row sums of the fitted mean network {.code ard %*% solve(M) %*% t(ard)}: then {.code ard / degrees} spans the intercept.",
+      "i" = "Pass the observed degrees."
+    ))
+  }
   K <- corrected_latent_covariance(frame)
 
   fit <- if (correction == "none") {
@@ -292,13 +326,25 @@ corrected_feedback_covariance <- function(frame, mu, beta_GY) {
 
 # Corrected-moment 2SLS: solve H' Gamma^{-1} (g - H b) = 0 with
 # H = R'X/n - K, and a sandwich covariance from centered R_i u_i
-corrected_tsls <- function(Y, X, R, K) {
+corrected_tsls <- function(Y, X, R, K, call = parent.frame()) {
   n <- length(Y)
   gram <- crossprod(R) / n
   H <- crossprod(R, X) / n - K
   g <- as.numeric(crossprod(R, Y)) / n
-  weighted <- solve(gram, H)
-  bread <- solve(crossprod(H, weighted))
+  weighted <- solve_or_abort(
+    gram,
+    H,
+    "The instrument Gram matrix is numerically singular.",
+    call = call
+  )
+  bread <- solve_or_abort(
+    crossprod(H, weighted),
+    message = "The corrected 2SLS system is numerically singular, so the coefficients are not identified in this sample.",
+    hints = c(
+      "i" = "This is most common in small or sparse networks, where the covariance correction can cancel most of the instrument signal."
+    ),
+    call = call
+  )
   b <- as.numeric(bread %*% crossprod(weighted, g))
   u <- as.numeric(Y - X %*% b)
   psi <- R * u

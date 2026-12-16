@@ -193,6 +193,41 @@ test_that("ard_tsls implements Definition 5.1 and recovers the peer effect", {
   )
 
   expect_error(ard_tsls(est, y, W, d, vcov_type = "HC3"), "should be one of")
+
+  # Fitted-degree normalization, against a dense reference
+  Pt <- edge_probabilities(est)
+  Gf <- Pt / rowSums(Pt)
+  Zf <- cbind(1, W, Xt, Gf %*% y)
+  Hf <- cbind(1, W, Gf %*% W, Xt, Gf %*% Xt, Gf %*% Gf %*% W)
+  Hf <- cbind(Hf, Gf %*% Gf %*% Xt, Gf %*% Gf %*% Gf %*% W)
+  PHf <- Hf %*% MASS_ginv(Hf)
+  theta_f <- solve(t(Zf) %*% PHf %*% Zf, t(Zf) %*% PHf %*% y)
+
+  fit_fitted <- ard_tsls(est, y, W, normalization = "fitted")
+  expect_equal(unname(coef(fit_fitted)), as.numeric(theta_f), tolerance = 1e-6)
+  expect_equal(fit_fitted$normalization, "fitted")
+  expect_equal(fit$normalization, "observed")
+  # Degrees are ignored with fitted normalization
+  expect_equal(
+    coef(ard_tsls(est, y, W, degrees = d * 2, normalization = "fitted")),
+    coef(fit_fitted)
+  )
+})
+
+test_that("ard_tsls checks the degrees it normalizes by", {
+  sim <- simulate_small()
+  est <- estimate_spectrum(sim$ard, sim$traits, khat = 2)
+  y <- rnorm(nrow(sim$traits))
+  expect_error(ard_tsls(est, y, sim$traits), "is required")
+
+  # Make every fitted degree negative
+  bad <- est
+  bad$Utilde[, 1] <- -bad$Utilde[, 1]
+  bad$Sigmatilde <- -abs(bad$Sigmatilde)
+  expect_error(
+    ard_tsls(bad, y, sim$traits, normalization = "fitted"),
+    "not positive"
+  )
 })
 
 test_that("ard_tsls rejects an intercept column in traits", {
@@ -328,4 +363,23 @@ test_that("simulated traits stay on a fixed scale as n grows", {
   small <- trait_sd(200)
   large <- trait_sd(2000)
   expect_lt(abs(log(large / small)), log(1.25))
+})
+
+test_that("singular systems give an informative error", {
+  expect_error(
+    solve_or_abort(matrix(0, 2, 2), message = "Singular test system.", call = NULL),
+    "Reciprocal condition number"
+  )
+  expect_equal(solve_or_abort(diag(2), c(1, 2), "unused", call = NULL), c(1, 2))
+})
+
+test_that("ard_tsls_corrected rejects fitted degrees", {
+  dat <- corrected_data()
+  M <- crossprod(dat$W, dat$ard)
+  M <- (M + t(M)) / 2
+  fitted <- as.numeric(dat$ard %*% solve(M, colSums(dat$ard)))
+  expect_error(
+    ard_tsls_corrected(dat$ard, dat$W, dat$y, fitted),
+    "instruments are collinear"
+  )
 })

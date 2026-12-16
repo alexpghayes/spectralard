@@ -4,7 +4,14 @@
 \alias{ard_tsls}
 \title{ARD-based two-stage least squares for peer effects}
 \usage{
-ard_tsls(object, y, traits, degrees, vcov_type = c("HC1", "HC0", "classical"))
+ard_tsls(
+  object,
+  y,
+  traits,
+  degrees = NULL,
+  normalization = c("observed", "fitted"),
+  vcov_type = c("HC1", "HC0", "classical")
+)
 }
 \arguments{
 \item{object}{A \code{SpectralArdEstimate} object from \code{\link[=estimate_spectrum]{estimate_spectrum()}}.}
@@ -16,7 +23,13 @@ outcome model, usually the traits used to construct the ARD. Must not
 contain a constant column, since the intercept is included separately.}
 
 \item{degrees}{A numeric vector of the observed degrees, of length \code{n}.
-All degrees must be positive.}
+All degrees must be positive. Required when
+\code{normalization = "observed"} and ignored otherwise.}
+
+\item{normalization}{How to normalize \eqn{\tilde P} into an averaging
+operator: \code{"observed"} (the default, as in the paper) divides by the
+observed degrees, and \code{"fitted"} divides by the fitted degrees
+\eqn{\tilde P 1}, which must all be positive.}
 
 \item{vcov_type}{The covariance estimator: \code{"HC1"} (the default) or
 \code{"HC0"} for heteroskedasticity-robust standard errors, or \code{"classical"}
@@ -30,6 +43,7 @@ endogenous peer coefficient \eqn{\beta_{gy}}.
 \item \code{vcov}: the estimated covariance matrix, of the type given by
 \code{vcov_type}.
 \item \code{vcov_type}: the covariance estimator used.
+\item \code{normalization}: the degrees used to normalize \eqn{\tilde P}.
 \item \code{sigma2}: the residual variance estimate \eqn{\hat\sigma^2}.
 \item \code{residuals}, \code{n}.
 }
@@ -40,14 +54,18 @@ results.
 \description{
 Estimates the linear-in-means model without contextual peer effects,
 \deqn{y_i = \beta_0 + W_i \beta_W + x_i^\top \beta_X + \beta_{gy} G_{i\cdot} y + \epsilon_i,}
-where \eqn{G = D^{-1} A} averages over neighbors, using only ARD, observed
-degrees, traits, and outcomes.
+where \eqn{G = D^{-1} A} averages over neighbors, using only ARD, degrees,
+traits, and outcomes.
 }
 \details{
 The unknown averaging operator is replaced by
-\eqn{\tilde G = D^{-1} \tilde P}, where \eqn{\tilde P} is the estimated
-edge-probability matrix (see \code{\link[=edge_probabilities]{edge_probabilities()}}) and \eqn{D} holds the
-observed degrees. With \eqn{\tilde X} the estimated latent positions, the
+\eqn{\tilde G = \tilde D^{-1} \tilde P}, where \eqn{\tilde P} is the
+estimated edge-probability matrix (see \code{\link[=edge_probabilities]{edge_probabilities()}}). With
+\code{normalization = "observed"}, \eqn{\tilde D} holds the observed degrees, as
+in the paper. With \code{normalization = "fitted"}, it holds the fitted degrees
+\eqn{\tilde P 1} (see \code{\link[=estimate_degrees]{estimate_degrees()}}), so that the rows of
+\eqn{\tilde G} sum to one. With \eqn{\tilde X} the estimated latent
+positions, the
 regressor and instrument matrices are
 \deqn{\tilde Z = [1, W, \tilde X, \tilde G y], \qquad
   \tilde H = [1, W, \tilde G W, \tilde X, \tilde G \tilde X, \tilde G^2 W,
@@ -56,6 +74,36 @@ and the estimator is
 \eqn{\tilde\theta = (\tilde Z^\top P_H \tilde Z)^{-1} \tilde Z^\top P_H y},
 with \eqn{P_H} the orthogonal projection onto the column space of
 \eqn{\tilde H}. Redundant instrument columns are allowed.
+}
+\section{Matching degrees to the edge probabilities}{
+
+The operator \eqn{\tilde D^{-1} \tilde P} should pair a smooth numerator
+with a smooth denominator. The true peer average
+\eqn{(A y)_i / d_i} pairs a noisy numerator with a noisy denominator, and
+because both come from node \eqn{i}'s realized edges, much of their noise
+cancels in the ratio. Dividing the smooth \eqn{(\tilde P y)_i} by the
+observed degree \eqn{d_i} breaks that pairing: the regressor becomes
+\deqn{\frac{(\tilde P y)_i}{d_i} =
+  \frac{(\tilde P y)_i}{\bar d_i} \cdot \frac{\bar d_i}{d_i},}
+where \eqn{\bar d_i} is node \eqn{i}'s expected degree. The factor
+\eqn{\bar d_i / d_i} is measurement error with no counterpart in the true
+peer average. Every instrument (\eqn{\tilde G W}, \eqn{\tilde G \tilde X},
+and so on) carries the same \eqn{1 / d_i} factor, so the instruments are
+correlated with that error and 2SLS cannot remove it. The estimated peer
+effect is then pulled towards zero.
+
+This bias does not come from estimating \eqn{P}: it appears even when
+\eqn{\tilde P} is the true expected adjacency matrix, and it shrinks only
+slowly as the network grows. In simulations with the true \eqn{P},
+dividing by observed degrees pulled a peer effect of 0.8 to between 0.02
+and 0.08 at every sample size tried, while dividing by expected degrees gave
+essentially unbiased estimates. With estimated \eqn{\tilde P},
+\code{normalization = "fitted"} removes most of this bias in sparse networks,
+though confidence intervals can still undercover. Other sources of error,
+such as imperfect latent controls, remain.
+
+\code{\link[=ard_tsls_corrected]{ard_tsls_corrected()}} keeps the observed degrees and instead accounts for
+the mismatch; see the section with the same name on its help page.
 
 By default, standard errors are heteroskedasticity-robust. With
 \eqn{\hat Z = P_H \tilde Z} and residuals
@@ -74,6 +122,7 @@ the rotation of \eqn{\tilde X}.
 as \eqn{D^{-1} \tilde U \tilde\Sigma \tilde U^\top M}, so memory and time
 are linear in \code{n}.
 }
+
 \examples{
 set.seed(1)
 n <- 1000
@@ -96,6 +145,9 @@ estimate <- estimate_spectrum(sim$ard, W, khat = 2)
 fit <- ard_tsls(estimate, y, W, degrees)
 fit
 confint(fit, "peer_effect")
+
+# Normalize by fitted rather than observed degrees
+ard_tsls(estimate, y, W, normalization = "fitted")
 }
 \seealso{
 \code{\link[=ard_tsls_corrected]{ard_tsls_corrected()}} for a variant that corrects the moment

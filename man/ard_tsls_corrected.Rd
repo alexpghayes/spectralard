@@ -87,6 +87,38 @@ standard errors from the centered moment contributions.
 The computation forms several dense \code{n} by \code{n} matrices, so memory grows
 with \eqn{n^2}.
 }
+\section{Matching degrees to the edge probabilities}{
+
+Dividing smooth estimated edge probabilities by noisy observed degrees
+creates measurement error that every instrument shares, which biases plain
+2SLS towards zero (see the section with the same name in \code{\link[=ard_tsls]{ard_tsls()}}).
+This estimator uses the observed degrees but accounts for the mismatch in
+two ways:
+\itemize{
+\item \strong{Calibration.} The part of \code{y} explained by an intercept and the
+traits is averaged with the observed mean peer traits \code{ard / degrees}.
+Their numerator and denominator come from the same realized edges, as in
+the true peer average, so their noise largely cancels. Only the residual
+part of \code{y} is averaged with \eqn{D^{-1} \hat P}.
+\item \strong{Covariance correction.} The first-order error in the remaining
+\eqn{D^{-1} \hat P} term is linearized in the edges, including the
+derivative of \eqn{1 / d_i} with respect to node \eqn{i}'s own edges,
+and its covariance with the instruments is subtracted from the moment
+equations.
+}
+
+Both steps assume that \code{degrees} are the observed degrees, the row sums of
+the same network that produced \code{ard}. Do not substitute other degrees:
+\itemize{
+\item Fitted degrees \eqn{\hat P 1} make \code{ard / degrees} span the intercept,
+so the instruments are collinear and the estimator stops with an error.
+\item Expected degrees run, but the covariance correction then models the wrong
+error. In sparse simulations with a peer effect of 0.8, expected degrees
+left a bias of -0.1 to -0.16 with near-zero coverage, while observed degrees
+gave a bias below 0.01 and nominal coverage.
+}
+}
+
 \examples{
 set.seed(1)
 n <- 400
