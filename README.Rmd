@@ -92,6 +92,20 @@ The estimated degrees track the observed degrees.
 cor(estimate_degrees(estimate), Matrix::rowSums(sim$A))
 ```
 
+Eigenvector centrality from ARD ranks nodes almost exactly as the full network would, without observing any edges.
+
+```{r quickstart-centrality}
+centrality <- eigenvector_centrality(estimate)
+
+graph <- igraph::graph_from_adjacency_matrix(sim$A, mode = "undirected")
+network_centrality <- igraph::eigen_centrality(graph)$vector
+cor(centrality, network_centrality, method = "spearman")
+
+# Overlap between the ten most central nodes by each measure
+top_ten <- function(x) order(x, decreasing = TRUE)[1:10]
+length(intersect(top_ten(centrality), top_ten(network_centrality)))
+```
+
 We can also sample new networks from the estimate.
 
 ```{r quickstart-sample}
