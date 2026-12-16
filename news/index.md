@@ -1,0 +1,39 @@
+# Changelog
+
+## spectralard 0.1.0
+
+- Initial CRAN submission.
+- [`estimate_spectrum()`](https://alexpghayes.github.io/spectralard/reference/estimate_spectrum.md)
+  now symmetrizes the spectrum estimate and projects it onto the
+  positive semi-definite cone, as in the paper. `khat` still defaults to
+  `ncol(traits)`. The function now checks that the traits have rank at
+  least `khat` and that the projected trait Gram matrix is invertible.
+- New
+  [`latent_positions()`](https://alexpghayes.github.io/spectralard/reference/latent_positions.md),
+  [`edge_probabilities()`](https://alexpghayes.github.io/spectralard/reference/edge_probabilities.md),
+  [`estimate_degrees()`](https://alexpghayes.github.io/spectralard/reference/estimate_degrees.md),
+  and
+  [`eigenvector_centrality()`](https://alexpghayes.github.io/spectralard/reference/eigenvector_centrality.md).
+  `edge_probabilities(clip = TRUE)` clips the estimated probabilities to
+  \[0, 1\].
+- New
+  [`ard_tsls()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls.md)
+  for ARD-based two-stage least squares estimation of peer effects in
+  the linear-in-means model, and
+  [`ard_tsls_corrected()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls_corrected.md)
+  for the variant that corrects its moment equations for measurement
+  error, including an outcome-feedback term that reduces bias in sparse
+  networks.
+- New dataset `karnataka_villages`: household networks in 75 Karnataka
+  villages as a simple ‘tidygraph’ graph, with one edge per household
+  pair and a logical edge column for each relationship type.
+- [`sample_graph()`](https://alexpghayes.github.io/spectralard/reference/sample_graph.md)
+  now returns an undirected graph with a symmetric adjacency matrix.
+- [`simulate_ard_data()`](https://alexpghayes.github.io/spectralard/reference/simulate_ard_data.md)
+  now samples Bernoulli edges directly from an exactly low-rank
+  degree-corrected blockmodel, so `s_pop` is the eigendecomposition of
+  the expected adjacency matrix. Degree parameters are uniform on \[1,
+  2\], and the expected degree defaults to `0.8 * n^0.6`, so that every
+  edge probability is below one. Informative traits are generated from
+  the unscaled latent positions, so their scale does not shrink as the
+  network grows or becomes sparser. It no longer depends on ‘fastRG’.

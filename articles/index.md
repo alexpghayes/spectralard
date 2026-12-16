@@ -2,5 +2,5 @@
 
 ### All vignettes
 
-- [Linear-in-Means Estimation with 2SLS and
-  ARD](https://alexpghayes.github.io/spectralard/articles/two-stage-least-squares.md):
+- [Peer Effects from ARD with Two-Stage Least
+  Squares](https://alexpghayes.github.io/spectralard/articles/two-stage-least-squares.md):

@@ -1,70 +1,122 @@
 # Estimate a low-rank network model from Aggregated Relational Data (ARD)
 
-Estimate a low-rank network model from Aggregated Relational Data (ARD)
+Computes the spectral estimator of a random dot product graph from
+aggregated relational data. Writing \\Y = A W\\ for the ARD matrix, the
+estimator takes \\\tilde U\\ to be the leading `khat` left singular
+vectors of \\Y\\, forms \$\$\tilde N = \tilde U^\top Y W^\top \tilde U,
+\qquad \tilde D = \tilde U^\top W W^\top \tilde U, \qquad \tilde M =
+\tilde N \tilde D^{-1},\$\$ and returns the spectrum estimate \\\tilde
+\Sigma = \[(\tilde M + \tilde M^\top) / 2\]\_+\\, where \\\[\cdot\]\_+\\
+projects onto the positive semi-definite cone by setting negative
+eigenvalues to zero. The estimated edge-probability matrix is \\\tilde P
+= \tilde U \tilde \Sigma \tilde U^\top\\.
 
 ## Usage
 
 ``` r
-estimate_spectrum(ard, traits)
+estimate_spectrum(ard, traits, khat = NULL)
 ```
 
 ## Arguments
 
 - ard:
 
-  A `matrix` containing Aggregated Relational Data. Each row of `ard`
-  corresponds to one node in the network, and each column represents an
-  aggregated trait. The order of the nodes (rows) and aggregated traits
-  (columns) should match `traits`. Missing data is not allowed.
+  An `n` by `p` numeric matrix of Aggregated Relational Data. Entry
+  `[i, l]` counts (or sums) trait `l` over the neighbors of node `i`.
+  Rows correspond to nodes and columns to traits, in the same order as
+  `traits`. Missing data is not allowed. Base matrices and objects from
+  the 'Matrix' package are accepted.
 
 - traits:
 
-  A `matrix` containing node-level trait information. Each row of
-  `traits` corresponds to one node in the network, and each column
-  represents a particular trait. The order of the nodes (rows) and
-  aggregated traits (columns) should match `ard`. Missing data is not
-  allowed.
+  An `n` by `p` numeric matrix of node-level traits, aligned with `ard`.
+  Missing data is not allowed.
+
+- khat:
+
+  The rank of the network model, a single positive integer no larger
+  than the rank of `traits`. Defaults to `ncol(traits)`. If the network
+  model has lower rank than this, the extra dimensions are noise, so
+  supplying the rank is recommended when it is known or can be
+  estimated, for instance from a scree plot of `svd(ard)$d`.
 
 ## Value
 
-A `SpectralArdEstimate` object.
+A `SpectralArdEstimate` object, a list with elements
+
+- `Utilde`: `n` by `khat` matrix of estimated eigenvectors.
+
+- `Sigmatilde`: `khat` by `khat` symmetric positive semi-definite
+  spectrum estimate, identified up to the same orthogonal rotation as
+  `Utilde`.
+
+- `Mtilde`: the unsymmetrized estimate \\\tilde N \tilde D^{-1}\\.
+
+- `singular_values`: all singular values of `ard`, useful for choosing
+  `khat` with a scree plot.
+
+- `trait_coverage`: the plug-in estimate \\\sigma_k(\tilde U^\top W) /
+  \sigma_1(W)\\ of the trait coverage ratio. Values near zero indicate
+  that the traits fail to represent some latent direction.
+
+## See also
+
+[`latent_positions()`](https://alexpghayes.github.io/spectralard/reference/latent_positions.md),
+[`edge_probabilities()`](https://alexpghayes.github.io/spectralard/reference/edge_probabilities.md),
+[`estimate_degrees()`](https://alexpghayes.github.io/spectralard/reference/estimate_degrees.md),
+[`eigenvector_centrality()`](https://alexpghayes.github.io/spectralard/reference/eigenvector_centrality.md),
+[`ard_tsls()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls.md),
+[`sample_graph()`](https://alexpghayes.github.io/spectralard/reference/sample_graph.md)
 
 ## Examples
 
 ``` r
-
 set.seed(42)
 
 # 1. Simulate ARD data
 sim <- simulate_ard_data(
-  n = 100, k = 2, corr = 0.7,
+  n = 200, k = 2, corr = 0.7,
   num_good_traits = 2, num_bad_traits = 2
 )
 
 # 2. Estimate the network model
-estimate <- estimate_spectrum(sim$ard, sim$traits)
+estimate <- estimate_spectrum(sim$ard, sim$traits, khat = 2)
 estimate
 #> 
 #> ── Spectral ARD Estimate ───────────────────────────────────────────────────────
-#> ℹ Nodes: 100
-#> ℹ Latent dimensions: 4
+#> ℹ Nodes: 200
+#> ℹ Latent dimensions: 2
+#> ℹ Estimated eigenvalues: 21.24 and 18.64
+#> ℹ Trait coverage sigma_k(U'W) / sigma_1(W): 0.431
 #> ✔ Estimated components (access with `$`):
-#> Utilde: 100 x 4 matrix
-#> Sigmatilde: 4 x 4 matrix
+#> • Utilde: 200 x 2 matrix
+#> • Sigmatilde: 2 x 2 matrix
 
-# 3. Sample a new graph from the estimate
+# 3. Derived quantities
+head(latent_positions(estimate))
+#>            [,1]       [,2]
+#> [1,] -0.2758397  0.2186592
+#> [2,] -0.3559655  0.1721290
+#> [3,] -0.3119287  0.2235834
+#> [4,] -0.1314857 -0.1888986
+#> [5,] -0.2146279 -0.5305975
+#> [6,] -0.2604887 -0.3213263
+head(estimate_degrees(estimate))
+#> [1] 13.63417 19.10433 15.74289 10.52045 20.22189 20.11646
+
+# 4. Sample a new graph from the estimate
 g <- sample_graph(estimate)
 g
-#> IGRAPH 52bff38 D--- 100 2454 -- 
-#> + edges from 52bff38:
-#>   [1]  2->1  3->1  4->1  5->1  6->1  7->1  8->1  9->1 10->1 11->1 12->1 13->1
-#>  [13] 14->1 15->1 16->1 18->1 21->1 24->1 25->1 26->1 27->1 28->1 29->1 30->1
-#>  [25] 31->1 32->1 33->1 37->1 38->1 40->1 42->1 43->1 44->1 45->1 47->1 48->1
-#>  [37] 56->1 59->1 66->1 68->1 71->1 73->1 93->1  1->2  3->2  4->2  5->2  6->2
-#>  [49]  7->2  8->2  9->2 10->2 11->2 12->2 13->2 14->2 15->2 16->2 17->2 18->2
-#>  [61] 19->2 20->2 21->2 23->2 24->2 25->2 26->2 27->2 29->2 30->2 33->2 37->2
-#>  [73] 38->2 40->2 42->2 43->2 45->2 48->2 51->2 54->2 56->2 65->2 76->2 79->2
-#>  [85] 80->2 82->2 84->2 87->2  1->3  2->3  4->3  5->3  7->3  8->3  9->3 10->3
-#>  [97] 11->3 12->3 13->3 15->3 16->3 21->3 22->3 23->3 24->3 25->3 26->3 27->3
+#> IGRAPH cdd3aaa U--- 200 2059 -- 
+#> + edges from cdd3aaa:
+#>  [1]  5-- 6  1-- 9  1--11  5--12  8--12  2--13  9--13  6--15  8--15  1--16
+#> [11]  6--16  5--17 10--17  5--18  7--18 17--18  2--19  9--19  3--20 13--20
+#> [21] 16--20 19--20  9--21 13--21 14--21  1--23  5--24  6--24 17--24 14--25
+#> [31]  1--26  9--26 18--26 15--28  5--29  7--29 17--29  2--30 13--30 20--30
+#> [41] 23--30 10--31 12--31  4--32 10--32 15--32 30--32  8--33 21--33 25--33
+#> [51]  5--34 10--34 18--34 24--34 28--34 29--34 32--34 13--35 14--35 15--35
+#> [61] 17--35 21--35  9--36 15--36  6--37  8--37 10--37 15--37  2--38 21--38
+#> [71] 22--38 35--38  5--39 13--39 16--39 31--39 37--39  4--40  8--40 11--40
+#> [81] 39--40 12--41 34--41  8--42 10--42 13--42 31--42 36--42 39--42 41--42
 #> + ... omitted several edges
 ```

@@ -1,6 +1,10 @@
 # Sample a graph from an estimated spectral ARD model
 
-Sample a graph from an estimated spectral ARD model
+Samples an undirected graph whose edges are independent given the
+estimated edge-probability matrix \\\tilde P = \tilde U \tilde \Sigma
+\tilde U^\top\\. Each pair \\i \le j\\ is sampled once, so the adjacency
+matrix is symmetric. Estimated probabilities below zero are set to zero,
+and, for Bernoulli edges, probabilities above one are set to one.
 
 ## Usage
 
@@ -21,8 +25,8 @@ sample_graph(object, allow_self_loops = FALSE, poisson_edges = FALSE, ...)
 - poisson_edges:
 
   Logical. Should the number of edges between nodes be sampled from a
-  Poisson distribution? If `FALSE` (the default), edges are sampled from
-  a Bernoulli distribution.
+  Poisson distribution, giving a multigraph? If `FALSE` (the default),
+  edges are sampled from a Bernoulli distribution.
 
 - ...:
 
@@ -30,44 +34,62 @@ sample_graph(object, allow_self_loops = FALSE, poisson_edges = FALSE, ...)
 
 ## Value
 
-An `igraph` object.
+An undirected `igraph` object with `n` vertices.
+
+## Details
+
+Sampling takes time proportional to \\n^2\\, but memory is bounded by
+processing \\\tilde P\\ in row chunks.
 
 ## Examples
 
 ``` r
-
 set.seed(42)
 
 # 1. Simulate ARD data
 sim <- simulate_ard_data(
-  n = 100, k = 2, corr = 0.7,
+  n = 200, k = 2, corr = 0.7,
   num_good_traits = 2, num_bad_traits = 2
 )
 
 # 2. Estimate the network model
-estimate <- estimate_spectrum(sim$ard, sim$traits)
+estimate <- estimate_spectrum(sim$ard, sim$traits, khat = 2)
 estimate
 #> 
 #> ── Spectral ARD Estimate ───────────────────────────────────────────────────────
-#> ℹ Nodes: 100
-#> ℹ Latent dimensions: 4
+#> ℹ Nodes: 200
+#> ℹ Latent dimensions: 2
+#> ℹ Estimated eigenvalues: 21.24 and 18.64
+#> ℹ Trait coverage sigma_k(U'W) / sigma_1(W): 0.431
 #> ✔ Estimated components (access with `$`):
-#> Utilde: 100 x 4 matrix
-#> Sigmatilde: 4 x 4 matrix
+#> • Utilde: 200 x 2 matrix
+#> • Sigmatilde: 2 x 2 matrix
 
-# 3. Sample a new graph from the estimate
+# 3. Derived quantities
+head(latent_positions(estimate))
+#>            [,1]       [,2]
+#> [1,] -0.2758397  0.2186592
+#> [2,] -0.3559655  0.1721290
+#> [3,] -0.3119287  0.2235834
+#> [4,] -0.1314857 -0.1888986
+#> [5,] -0.2146279 -0.5305975
+#> [6,] -0.2604887 -0.3213263
+head(estimate_degrees(estimate))
+#> [1] 13.63417 19.10433 15.74289 10.52045 20.22189 20.11646
+
+# 4. Sample a new graph from the estimate
 g <- sample_graph(estimate)
 g
-#> IGRAPH f8867d0 D--- 100 2454 -- 
-#> + edges from f8867d0:
-#>   [1]  2->1  3->1  4->1  5->1  6->1  7->1  8->1  9->1 10->1 11->1 12->1 13->1
-#>  [13] 14->1 15->1 16->1 18->1 21->1 24->1 25->1 26->1 27->1 28->1 29->1 30->1
-#>  [25] 31->1 32->1 33->1 37->1 38->1 40->1 42->1 43->1 44->1 45->1 47->1 48->1
-#>  [37] 56->1 59->1 66->1 68->1 71->1 73->1 93->1  1->2  3->2  4->2  5->2  6->2
-#>  [49]  7->2  8->2  9->2 10->2 11->2 12->2 13->2 14->2 15->2 16->2 17->2 18->2
-#>  [61] 19->2 20->2 21->2 23->2 24->2 25->2 26->2 27->2 29->2 30->2 33->2 37->2
-#>  [73] 38->2 40->2 42->2 43->2 45->2 48->2 51->2 54->2 56->2 65->2 76->2 79->2
-#>  [85] 80->2 82->2 84->2 87->2  1->3  2->3  4->3  5->3  7->3  8->3  9->3 10->3
-#>  [97] 11->3 12->3 13->3 15->3 16->3 21->3 22->3 23->3 24->3 25->3 26->3 27->3
+#> IGRAPH b19dcd1 U--- 200 2059 -- 
+#> + edges from b19dcd1:
+#>  [1]  5-- 6  1-- 9  1--11  5--12  8--12  2--13  9--13  6--15  8--15  1--16
+#> [11]  6--16  5--17 10--17  5--18  7--18 17--18  2--19  9--19  3--20 13--20
+#> [21] 16--20 19--20  9--21 13--21 14--21  1--23  5--24  6--24 17--24 14--25
+#> [31]  1--26  9--26 18--26 15--28  5--29  7--29 17--29  2--30 13--30 20--30
+#> [41] 23--30 10--31 12--31  4--32 10--32 15--32 30--32  8--33 21--33 25--33
+#> [51]  5--34 10--34 18--34 24--34 28--34 29--34 32--34 13--35 14--35 15--35
+#> [61] 17--35 21--35  9--36 15--36  6--37  8--37 10--37 15--37  2--38 21--38
+#> [71] 22--38 35--38  5--39 13--39 16--39 31--39 37--39  4--40  8--40 11--40
+#> [81] 39--40 12--41 34--41  8--42 10--42 13--42 31--42 36--42 39--42 41--42
 #> + ... omitted several edges
 ```
