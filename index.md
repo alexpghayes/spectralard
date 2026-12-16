@@ -23,6 +23,18 @@ pak::pak("alexpghayes/spectralard")
 
 ## Features
 
+- [`estimate_rank()`](https://alexpghayes.github.io/spectralard/reference/estimate_rank.md)
+  estimates the dimension captured by candidate traits in a fully
+  observed pilot network.
+  [`select_traits()`](https://alexpghayes.github.io/spectralard/reference/select_traits.md)
+  uses group lasso to choose survey questions.
+- [`estimate_communities()`](https://alexpghayes.github.io/spectralard/reference/estimate_communities.md)
+  clusters estimated singular vectors.
+  [`estimate_peer_averages()`](https://alexpghayes.github.io/spectralard/reference/estimate_peer_averages.md)
+  averages node characteristics over estimated neighbors.
+- [`test_network_equivalence()`](https://alexpghayes.github.io/spectralard/reference/test_network_equivalence.md)
+  tests equality of latent position distributions after seedless
+  alignment.
 - [`estimate_spectrum()`](https://alexpghayes.github.io/spectralard/reference/estimate_spectrum.md)
   estimates the eigenvectors and eigenvalues of the expected adjacency
   matrix of a random dot product graph from ARD.
@@ -34,7 +46,9 @@ pak::pak("alexpghayes/spectralard")
   compute quantities derived from the estimate.
 - [`ard_tsls()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls.md)
   estimates endogenous peer effects in the linear-in-means model by
-  two-stage least squares, with standard errors.
+  two-stage least squares, with standard errors. Its optional
+  `contextual` argument adds own characteristics and their estimated
+  peer averages.
   [`ard_tsls_corrected()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls_corrected.md)
   additionally corrects the moment equations for measurement error in
   the ARD-based regressors.
@@ -101,18 +115,17 @@ sim$s_pop$d
 #> [1] 38.64069 29.10922 28.83874
 ```
 
-Clustering the estimated latent positions recovers the blocks.
+Clustering the estimated singular vectors recovers the blocks.
 
 ``` r
 
-X <- latent_positions(estimate)
-clusters <- kmeans(X, centers = 3, nstart = 10)$cluster
+clusters <- estimate_communities(estimate, centers = 3, nstart = 10)$cluster
 table(clusters, sim$z)
 #>         
 #> clusters   1   2   3
 #>        1   0 200   0
-#>        2   0   0 200
-#>        3 200   0   0
+#>        2 200   0   0
+#>        3   0   0 200
 ```
 
 The estimated degrees track the observed degrees.
@@ -163,6 +176,42 @@ sample_graph(estimate)
 See
 [`vignette("two-stage-least-squares")`](https://alexpghayes.github.io/spectralard/articles/two-stage-least-squares.md)
 for estimation of peer effects.
+
+## Choosing traits in a pilot network
+
+With a fully observed network, screen the dimensions associated with a
+candidate survey before fitting the group lasso. The latter requires
+`glmnet` and `RSpectra`.
+
+``` r
+
+set.seed(42)
+screen <- estimate_rank(sim$A, sim$traits)
+survey <- select_traits(sim$A, sim$traits, khat = screen$rank_estimate)
+survey$selected
+```
+
+The rank test discards redundant directions after centering. The group
+lasso orders traits by first entry, breaking ties by input column order.
+The warning class `spectralard_redundant_traits` flags redundant inputs
+in the pilot and spectrum estimators.
+
+By default, `selection = "span_k"` keeps taking traits until their
+uncentered columns span `khat` dimensions. This keeps every earlier
+entrant, so the survey can contain more than `khat` traits. If the path
+runs out first, the function reports an error. Use
+`selection = "first_k"` for a fixed budget of `khat` traits.
+
+``` r
+
+fixed <- select_traits(sim$A, sim$traits, khat = screen$rank_estimate,
+                       selection = "first_k")
+fixed$selected_rank
+```
+
+For network comparisons, install `reticulate` and select a Python
+environment containing `graspologic`, `joblib`, `numpy`, `scikit-learn`,
+and `threadpoolctl`. The pilot and ARD estimators run entirely in R.
 
 ## Related work
 

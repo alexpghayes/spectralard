@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">spectralard</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.1.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,29 @@
       <small>Source: <a href="https://github.com/alexpghayes/spectralard/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="development version" id="spectralard-development-version">spectralard (development version)<a class="anchor" aria-label="anchor" href="#spectralard-development-version"></a></h2>
+<div class="section level3">
+<h3 id="pilot-survey-design-development-version">Pilot survey design<a class="anchor" aria-label="anchor" href="#pilot-survey-design-development-version"></a></h3>
+<ul><li>
+<code><a href="../reference/estimate_rank.html">estimate_rank()</a></code> estimates how many network dimensions the candidate traits capture in a fully observed pilot. Its permutation test uses canonical correlation analysis on the independent directions of the centered traits. Duplicate, constant and collinear columns no longer contribute spurious directions. Numerical ties count as exceedances.</li>
+<li>
+<code><a href="../reference/select_traits.html">select_traits()</a></code> follows the group-lasso path in order of first entry. The default, <code>selection = "span_k"</code>, retains every entrant until the uncentered trait matrix has rank <code>khat</code>. This can take more than <code>khat</code> traits. Use <code>selection = "first_k"</code> for a fixed number of questions. Ties follow input column order and rank zero returns an empty survey. Both rules require the optional packages glmnet and RSpectra.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="network-estimation-and-inference-development-version">Network estimation and inference<a class="anchor" aria-label="anchor" href="#network-estimation-and-inference-development-version"></a></h3>
+<ul><li>
+<code><a href="../reference/estimate_spectrum.html">estimate_spectrum()</a></code> uses the same numerical rank tolerance as the pilot and warns about redundant trait columns even when the requested rank is feasible. Separate condition classes identify insufficient trait rank, singular projections and eigenvalue clipping.</li>
+<li>
+<code><a href="../reference/estimate_communities.html">estimate_communities()</a></code> clusters the estimated singular vectors by k-means.</li>
+<li>
+<code><a href="../reference/estimate_peer_averages.html">estimate_peer_averages()</a></code> computes peer weights or applies them to node characteristics or outcomes. Nodes with zero fitted degree receive the overall mean and trigger a warning.</li>
+<li>
+<code><a href="../reference/ard_tsls.html">ard_tsls()</a></code> accepts additional <code>contextual</code> characteristics and includes both their own values and estimated peer averages.</li>
+<li>
+<code><a href="../reference/test_network_equivalence.html">test_network_equivalence()</a></code> tests equality of latent position distributions after seedless Procrustes alignment. It uses reticulate and a Python environment with graspologic.</li>
+</ul></div>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.1.1" id="spectralard-011">spectralard 0.1.1<a class="anchor" aria-label="anchor" href="#spectralard-011"></a></h2>
 <ul><li>

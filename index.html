@@ -10,8 +10,8 @@
 <script src="deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><meta property="og:title" content="Spectral Estimation of Network Models from Aggregated Relational Data">
-<meta name="description" content="Estimates low-rank network models, such as random dot product graphs and degree-corrected stochastic blockmodels, from Aggregated Relational Data (ARD), which record how many of each respondent's network contacts have each of several traits. The latent subspace is estimated from the singular value decomposition of the ARD matrix, and the spectrum is recovered from the traits, without observing the network itself. Estimates support recovery of latent positions, edge probabilities, degrees, eigenvector centrality, and community memberships, sampling of networks, and two-stage least squares inference for peer effects in the linear-in-means model.">
-<meta property="og:description" content="Estimates low-rank network models, such as random dot product graphs and degree-corrected stochastic blockmodels, from Aggregated Relational Data (ARD), which record how many of each respondent's network contacts have each of several traits. The latent subspace is estimated from the singular value decomposition of the ARD matrix, and the spectrum is recovered from the traits, without observing the network itself. Estimates support recovery of latent positions, edge probabilities, degrees, eigenvector centrality, and community memberships, sampling of networks, and two-stage least squares inference for peer effects in the linear-in-means model.">
+<meta name="description" content="Estimates low-rank network models, such as random dot product graphs and degree-corrected stochastic blockmodels, from Aggregated Relational Data (ARD), which record how many of each respondent's network contacts have each of several traits. The latent subspace is estimated from the singular value decomposition of the ARD matrix, and the spectrum is recovered from the traits, without observing the network itself. Estimates support recovery of latent positions, edge probabilities, degrees, eigenvector centrality, and community memberships, pilot survey design, testing equality of latent position distributions, sampling of networks, and two-stage least squares inference for peer effects in the linear-in-means model.">
+<meta property="og:description" content="Estimates low-rank network models, such as random dot product graphs and degree-corrected stochastic blockmodels, from Aggregated Relational Data (ARD), which record how many of each respondent's network contacts have each of several traits. The latent subspace is estimated from the singular value decomposition of the ARD matrix, and the spectrum is recovered from the traits, without observing the network itself. Estimates support recovery of latent positions, edge probabilities, degrees, eigenvector centrality, and community memberships, pilot survey design, testing equality of latent position distributions, sampling of networks, and two-stage least squares inference for peer effects in the linear-in-means model.">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -21,7 +21,7 @@
 
     <a class="navbar-brand me-2" href="index.html">spectralard</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.1.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -73,11 +73,17 @@
 </h2>
 <ul>
 <li>
+<code><a href="reference/estimate_rank.html">estimate_rank()</a></code> estimates the dimension captured by candidate traits in a fully observed pilot network. <code><a href="reference/select_traits.html">select_traits()</a></code> uses group lasso to choose survey questions.</li>
+<li>
+<code><a href="reference/estimate_communities.html">estimate_communities()</a></code> clusters estimated singular vectors. <code><a href="reference/estimate_peer_averages.html">estimate_peer_averages()</a></code> averages node characteristics over estimated neighbors.</li>
+<li>
+<code><a href="reference/test_network_equivalence.html">test_network_equivalence()</a></code> tests equality of latent position distributions after seedless alignment.</li>
+<li>
 <code><a href="reference/estimate_spectrum.html">estimate_spectrum()</a></code> estimates the eigenvectors and eigenvalues of the expected adjacency matrix of a random dot product graph from ARD.</li>
 <li>
 <code><a href="reference/latent_positions.html">latent_positions()</a></code>, <code><a href="reference/edge_probabilities.html">edge_probabilities()</a></code>, <code><a href="reference/estimate_degrees.html">estimate_degrees()</a></code>, and <code><a href="reference/eigenvector_centrality.html">eigenvector_centrality()</a></code> compute quantities derived from the estimate.</li>
 <li>
-<code><a href="reference/ard_tsls.html">ard_tsls()</a></code> estimates endogenous peer effects in the linear-in-means model by two-stage least squares, with standard errors. <code><a href="reference/ard_tsls_corrected.html">ard_tsls_corrected()</a></code> additionally corrects the moment equations for measurement error in the ARD-based regressors.</li>
+<code><a href="reference/ard_tsls.html">ard_tsls()</a></code> estimates endogenous peer effects in the linear-in-means model by two-stage least squares, with standard errors. Its optional <code>contextual</code> argument adds own characteristics and their estimated peer averages. <code><a href="reference/ard_tsls_corrected.html">ard_tsls_corrected()</a></code> additionally corrects the moment equations for measurement error in the ARD-based regressors.</li>
 <li>
 <code><a href="reference/sample_graph.html">sample_graph()</a></code> samples undirected networks from an estimate, in memory-bounded chunks.</li>
 <li>
@@ -120,16 +126,15 @@
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">sim</span><span class="op">$</span><span class="va">s_pop</span><span class="op">$</span><span class="va">d</span></span>
 <span><span class="co">#&gt; [1] 38.64069 29.10922 28.83874</span></span></code></pre></div>
-<p>Clustering the estimated latent positions recovers the blocks.</p>
+<p>Clustering the estimated singular vectors recovers the blocks.</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">X</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/latent_positions.html">latent_positions</a></span><span class="op">(</span><span class="va">estimate</span><span class="op">)</span></span>
-<span><span class="va">clusters</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/kmeans.html" class="external-link">kmeans</a></span><span class="op">(</span><span class="va">X</span>, centers <span class="op">=</span> <span class="fl">3</span>, nstart <span class="op">=</span> <span class="fl">10</span><span class="op">)</span><span class="op">$</span><span class="va">cluster</span></span>
+<code class="sourceCode R"><span><span class="va">clusters</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/estimate_communities.html">estimate_communities</a></span><span class="op">(</span><span class="va">estimate</span>, centers <span class="op">=</span> <span class="fl">3</span>, nstart <span class="op">=</span> <span class="fl">10</span><span class="op">)</span><span class="op">$</span><span class="va">cluster</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">clusters</span>, <span class="va">sim</span><span class="op">$</span><span class="va">z</span><span class="op">)</span></span>
 <span><span class="co">#&gt;         </span></span>
 <span><span class="co">#&gt; clusters   1   2   3</span></span>
 <span><span class="co">#&gt;        1   0 200   0</span></span>
-<span><span class="co">#&gt;        2   0   0 200</span></span>
-<span><span class="co">#&gt;        3 200   0   0</span></span></code></pre></div>
+<span><span class="co">#&gt;        2 200   0   0</span></span>
+<span><span class="co">#&gt;        3   0   0 200</span></span></code></pre></div>
 <p>The estimated degrees track the observed degrees.</p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">cor</a></span><span class="op">(</span><span class="fu"><a href="reference/estimate_degrees.html">estimate_degrees</a></span><span class="op">(</span><span class="va">estimate</span><span class="op">)</span>, <span class="fu">Matrix</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/Matrix/man/colSums-methods.html" class="external-link">rowSums</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">A</span><span class="op">)</span><span class="op">)</span></span>
@@ -163,6 +168,23 @@
 <span><span class="co">#&gt; [81] 26--55 18--56 35--56 36--56 16--57 17--57 43--57 49--57 25--58 35--58</span></span>
 <span><span class="co">#&gt; + ... omitted several edges</span></span></code></pre></div>
 <p>See <code><a href="articles/two-stage-least-squares.html">vignette("two-stage-least-squares")</a></code> for estimation of peer effects.</p>
+</div>
+<div class="section level2">
+<h2 id="choosing-traits-in-a-pilot-network">Choosing traits in a pilot network<a class="anchor" aria-label="anchor" href="#choosing-traits-in-a-pilot-network"></a>
+</h2>
+<p>With a fully observed network, screen the dimensions associated with a candidate survey before fitting the group lasso. The latter requires <code>glmnet</code> and <code>RSpectra</code>.</p>
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">42</span><span class="op">)</span></span>
+<span><span class="va">screen</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/estimate_rank.html">estimate_rank</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">A</span>, <span class="va">sim</span><span class="op">$</span><span class="va">traits</span><span class="op">)</span></span>
+<span><span class="va">survey</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/select_traits.html">select_traits</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">A</span>, <span class="va">sim</span><span class="op">$</span><span class="va">traits</span>, khat <span class="op">=</span> <span class="va">screen</span><span class="op">$</span><span class="va">rank_estimate</span><span class="op">)</span></span>
+<span><span class="va">survey</span><span class="op">$</span><span class="va">selected</span></span></code></pre></div>
+<p>The rank test discards redundant directions after centering. The group lasso orders traits by first entry, breaking ties by input column order. The warning class <code>spectralard_redundant_traits</code> flags redundant inputs in the pilot and spectrum estimators.</p>
+<p>By default, <code>selection = "span_k"</code> keeps taking traits until their uncentered columns span <code>khat</code> dimensions. This keeps every earlier entrant, so the survey can contain more than <code>khat</code> traits. If the path runs out first, the function reports an error. Use <code>selection = "first_k"</code> for a fixed budget of <code>khat</code> traits.</p>
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">fixed</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/select_traits.html">select_traits</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">A</span>, <span class="va">sim</span><span class="op">$</span><span class="va">traits</span>, khat <span class="op">=</span> <span class="va">screen</span><span class="op">$</span><span class="va">rank_estimate</span>,</span>
+<span>                       selection <span class="op">=</span> <span class="st">"first_k"</span><span class="op">)</span></span>
+<span><span class="va">fixed</span><span class="op">$</span><span class="va">selected_rank</span></span></code></pre></div>
+<p>For network comparisons, install <code>reticulate</code> and select a Python environment containing <code>graspologic</code>, <code>joblib</code>, <code>numpy</code>, <code>scikit-learn</code>, and <code>threadpoolctl</code>. The pilot and ARD estimators run entirely in R.</p>
 </div>
 <div class="section level2">
 <h2 id="related-work">Related work<a class="anchor" aria-label="anchor" href="#related-work"></a>

@@ -30,7 +30,9 @@ estimate_spectrum(ard, traits, khat = NULL)
 - traits:
 
   An `n` by `p` numeric matrix of node-level traits, aligned with `ard`.
-  Missing data is not allowed.
+  Missing data is not allowed. Redundant columns trigger a warning when
+  the uncentered matrix still supports `khat`. All columns enter the
+  fit, so repeating a trait can change its weight.
 
 - khat:
 
@@ -38,7 +40,10 @@ estimate_spectrum(ard, traits, khat = NULL)
   than the rank of `traits`. Defaults to `ncol(traits)`. If the network
   model has lower rank than this, the extra dimensions are noise, so
   supplying the rank is recommended when it is known or can be
-  estimated, for instance from a scree plot of `svd(ard)$d`.
+  estimated, for instance from a scree plot of `svd(ard)$d` or by
+  applying
+  [`estimate_rank()`](https://alexpghayes.github.io/spectralard/reference/estimate_rank.md)
+  to a fully observed pilot network.
 
 ## Value
 
@@ -58,6 +63,15 @@ A `SpectralArdEstimate` object, a list with elements
 - `trait_coverage`: the plug-in estimate \\\sigma_k(\tilde U^\top W) /
   \sigma_1(W)\\ of the trait coverage ratio. Values near zero indicate
   that the traits fail to represent some latent direction.
+
+## Conditions
+
+An insufficient trait rank raises a
+`spectralard_insufficient_trait_rank` error. A numerically singular
+projected Gram matrix raises a `spectralard_singular_projection` error.
+When the estimate exists, redundant columns trigger a
+`spectralard_redundant_traits` warning and clipping negative eigenvalues
+triggers a `spectralard_clipped_spectrum` warning.
 
 ## See also
 
@@ -107,8 +121,8 @@ head(estimate_degrees(estimate))
 # 4. Sample a new graph from the estimate
 g <- sample_graph(estimate)
 g
-#> IGRAPH 2a7837d U--- 200 2059 -- 
-#> + edges from 2a7837d:
+#> IGRAPH 3d530d7 U--- 200 2059 -- 
+#> + edges from 3d530d7:
 #>  [1]  5-- 6  1-- 9  1--11  5--12  8--12  2--13  9--13  6--15  8--15  1--16
 #> [11]  6--16  5--17 10--17  5--18  7--18 17--18  2--19  9--19  3--20 13--20
 #> [21] 16--20 19--20  9--21 13--21 14--21  1--23  5--24  6--24 17--24 14--25

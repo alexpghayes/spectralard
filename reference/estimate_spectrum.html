@@ -29,7 +29,7 @@ negative eigenvalues to zero. The estimated edge-probability matrix is
 
     <a class="navbar-brand me-2" href="../index.html">spectralard</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.1.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -93,7 +93,9 @@ Rows correspond to nodes and columns to traits, in the same order as
 
 <dt id="arg-traits">traits<a class="anchor" aria-label="anchor" href="#arg-traits"></a></dt>
 <dd><p>An <code>n</code> by <code>p</code> numeric matrix of node-level traits, aligned
-with <code>ard</code>. Missing data is not allowed.</p></dd>
+with <code>ard</code>. Missing data is not allowed. Redundant columns trigger a
+warning when the uncentered matrix still supports <code>khat</code>. All columns
+enter the fit, so repeating a trait can change its weight.</p></dd>
 
 
 <dt id="arg-khat">khat<a class="anchor" aria-label="anchor" href="#arg-khat"></a></dt>
@@ -101,7 +103,8 @@ with <code>ard</code>. Missing data is not allowed.</p></dd>
 larger than the rank of <code>traits</code>. Defaults to <code>ncol(traits)</code>. If the
 network model has lower rank than this, the extra dimensions are noise,
 so supplying the rank is recommended when it is known or can be
-estimated, for instance from a scree plot of <code>svd(ard)$d</code>.</p></dd>
+estimated, for instance from a scree plot of <code>svd(ard)$d</code> or by
+applying <code><a href="estimate_rank.html">estimate_rank()</a></code> to a fully observed pilot network.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -118,6 +121,17 @@ spectrum estimate, identified up to the same orthogonal rotation as
 ratio. Values near zero indicate that the traits fail to represent some
 latent direction.</p></li>
 </ul></div>
+    <div class="section level2">
+    <h2 id="conditions">Conditions<a class="anchor" aria-label="anchor" href="#conditions"></a></h2>
+
+
+<p>An insufficient trait rank raises a <code>spectralard_insufficient_trait_rank</code>
+error. A numerically singular projected Gram matrix raises a
+<code>spectralard_singular_projection</code> error. When the estimate exists,
+redundant columns trigger a <code>spectralard_redundant_traits</code> warning and
+clipping negative eigenvalues triggers a <code>spectralard_clipped_spectrum</code>
+warning.</p>
+    </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
     <div class="dont-index"><p><code><a href="latent_positions.html">latent_positions()</a></code>, <code><a href="edge_probabilities.html">edge_probabilities()</a></code>, <code><a href="estimate_degrees.html">estimate_degrees()</a></code>,
@@ -162,8 +176,8 @@ latent direction.</p></li>
 <span class="r-in"><span><span class="co"># 4. Sample a new graph from the estimate</span></span></span>
 <span class="r-in"><span><span class="va">g</span> <span class="op">&lt;-</span> <span class="fu"><a href="sample_graph.html">sample_graph</a></span><span class="op">(</span><span class="va">estimate</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">g</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> IGRAPH 2a7837d U--- 200 2059 -- </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> + edges from 2a7837d:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> IGRAPH 3d530d7 U--- 200 2059 -- </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> + edges from 3d530d7:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  [1]  5-- 6  1-- 9  1--11  5--12  8--12  2--13  9--13  6--15  8--15  1--16</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [11]  6--16  5--17 10--17  5--18  7--18 17--18  2--19  9--19  3--20 13--20</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [21] 16--20 19--20  9--21 13--21 14--21  1--23  5--24  6--24 17--24 14--25</span>

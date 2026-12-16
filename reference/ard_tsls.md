@@ -1,9 +1,9 @@
 # ARD-based two-stage least squares for peer effects
 
-Estimates the linear-in-means model without contextual peer effects,
-\$\$y_i = \beta_0 + W_i \beta_W + x_i^\top \beta_X + \beta\_{gy}
-G\_{i\cdot} y + \epsilon_i,\$\$ where \\G = D^{-1} A\\ averages over
-neighbors, using only ARD, degrees, traits, and outcomes.
+By default, estimates the linear-in-means model without contextual
+effects, \$\$y_i = \beta_0 + W_i \beta_W + x_i^\top \beta_X +
+\beta\_{gy} G\_{i\cdot} y + \epsilon_i,\$\$ where \\G = D^{-1} A\\
+averages over neighbors, using only ARD, degrees, traits, and outcomes.
 
 ## Usage
 
@@ -14,7 +14,8 @@ ard_tsls(
   traits,
   degrees = NULL,
   normalization = c("observed", "fitted"),
-  vcov_type = c("HC1", "HC0", "classical")
+  vcov_type = c("HC1", "HC0", "classical"),
+  contextual = NULL
 )
 ```
 
@@ -53,6 +54,17 @@ ard_tsls(
   The covariance estimator: `"HC1"` (the default) or `"HC0"` for
   heteroskedasticity-robust standard errors, or `"classical"` for the
   homoskedastic formula from the paper.
+
+- contextual:
+
+  Optional numeric vector or matrix of additional node characteristics,
+  one row per node. Supply these separately from `traits`. Both own
+  values and their estimated peer averages enter the regressors and
+  instruments. The higher-order instruments still use the original
+  `traits` and latent positions. Peer averages use the same
+  normalization as the outcome. The coefficient names have prefixes
+  `own_` and `peer_`. Each contextual average needs independent
+  variation after controlling for the other regressors.
 
 ## Value
 
