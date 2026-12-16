@@ -1,7 +1,7 @@
 Package: spectralard
 Title: Spectral Estimation of Network Models from Aggregated Relational
     Data
-Version: 0.1.1
+Version: 0.1.1.9000
 Authors@R: c(
     person("Alex", "Hayes", , "alexpghayes@gmail.com", role = c("aut", "cre", "cph"),
            comment = c(ORCID = "0000-0002-4985-5160")),
@@ -17,7 +17,8 @@ Description: Estimates low-rank network models, such as random dot product
     the spectrum is recovered from the traits, without observing the
     network itself. Estimates support recovery of latent positions, edge
     probabilities, degrees, eigenvector centrality, and community
-    memberships, sampling of networks, and two-stage least squares
+    memberships, pilot survey design, testing equality of latent position
+    distributions, sampling of networks, and two-stage least squares
     inference for peer effects in the linear-in-means model.
 License: MIT + file LICENSE
 URL: https://github.com/alexpghayes/spectralard,
@@ -31,10 +32,14 @@ Imports:
     Matrix,
     stats
 Suggests:
+    glmnet,
     knitr,
+    reticulate,
+    RSpectra,
     rmarkdown,
     tidygraph,
-    testthat (>= 3.0.0)
+    testthat (>= 3.0.0),
+    withr
 VignetteBuilder: knitr
 Config/testthat/edition: 3
 Encoding: UTF-8

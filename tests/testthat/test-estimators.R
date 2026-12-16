@@ -357,7 +357,10 @@ test_that("simulated traits stay on a fixed scale as n grows", {
     set.seed(6)
     sim <- simulate_ard_data(n, 3, 0.8, 3, 0)
     expect_equal(sim$X, sqrt(sim$rho) * sim$X_star)
-    expect_equal(tcrossprod(sim$X), sim$s_pop$u %*% diag(sim$s_pop$d) %*% t(sim$s_pop$u))
+    expect_equal(
+      tcrossprod(sim$X),
+      sim$s_pop$u %*% diag(sim$s_pop$d) %*% t(sim$s_pop$u)
+    )
     mean(apply(sim$traits, 2, stats::sd))
   }
   small <- trait_sd(200)
@@ -367,7 +370,11 @@ test_that("simulated traits stay on a fixed scale as n grows", {
 
 test_that("singular systems give an informative error", {
   expect_error(
-    solve_or_abort(matrix(0, 2, 2), message = "Singular test system.", call = NULL),
+    solve_or_abort(
+      matrix(0, 2, 2),
+      message = "Singular test system.",
+      call = NULL
+    ),
     "Reciprocal condition number"
   )
   expect_equal(solve_or_abort(diag(2), c(1, 2), "unused", call = NULL), c(1, 2))
@@ -382,4 +389,31 @@ test_that("ard_tsls_corrected rejects fitted degrees", {
     ard_tsls_corrected(dat$ard, dat$W, dat$y, fitted),
     "instruments are collinear"
   )
+})
+
+test_that("spectrum conditions distinguish rank, projection and clipping", {
+  W <- diag(3)[, 1:2]
+  expect_error(
+    estimate_spectrum(W, W, khat = 3),
+    class = "spectralard_insufficient_trait_rank"
+  )
+  expect_error(
+    estimate_spectrum(diag(3)[, 2:3], W, khat = 2),
+    class = "spectralard_singular_projection"
+  )
+  expect_warning(
+    estimate_spectrum(-W, W, khat = 2),
+    class = "spectralard_clipped_spectrum"
+  )
+})
+
+test_that("redundant raw traits warn when supported and fail otherwise", {
+  W <- cbind(diag(3), rep(1, 3))
+  expect_snapshot(cran = TRUE, {
+    fit <- estimate_spectrum(W, W, khat = 3)
+  })
+  expect_equal(edge_probabilities(fit), diag(3))
+  expect_snapshot(cran = TRUE, error = TRUE, estimate_spectrum(W, W, khat = 4))
+  # A complete set of indicators is dependent only after centering.
+  expect_silent(estimate_spectrum(diag(3), diag(3), khat = 3))
 })

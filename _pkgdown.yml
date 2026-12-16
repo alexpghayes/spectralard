@@ -2,3 +2,27 @@ url: https://alexpghayes.github.io/spectralard/
 template:
   bootstrap: 5
 
+reference:
+- title: Pilot design
+  contents:
+  - estimate_rank
+  - select_traits
+- title: Network estimation
+  contents:
+  - estimate_spectrum
+  - latent_positions
+  - edge_probabilities
+  - estimate_degrees
+  - eigenvector_centrality
+  - estimate_communities
+  - estimate_peer_averages
+  - test_network_equivalence
+- title: Peer effects
+  contents:
+  - ard_tsls
+  - ard_tsls_corrected
+- title: Simulation and data
+  contents:
+  - simulate_ard_data
+  - sample_graph
+  - karnataka_villages

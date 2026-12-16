@@ -14,13 +14,16 @@ Rows correspond to nodes and columns to traits, in the same order as
 'Matrix' package are accepted.}
 
 \item{traits}{An \code{n} by \code{p} numeric matrix of node-level traits, aligned
-with \code{ard}. Missing data is not allowed.}
+with \code{ard}. Missing data is not allowed. Redundant columns trigger a
+warning when the uncentered matrix still supports \code{khat}. All columns
+enter the fit, so repeating a trait can change its weight.}
 
 \item{khat}{The rank of the network model, a single positive integer no
 larger than the rank of \code{traits}. Defaults to \code{ncol(traits)}. If the
 network model has lower rank than this, the extra dimensions are noise,
 so supplying the rank is recommended when it is known or can be
-estimated, for instance from a scree plot of \code{svd(ard)$d}.}
+estimated, for instance from a scree plot of \code{svd(ard)$d} or by
+applying \code{\link[=estimate_rank]{estimate_rank()}} to a fully observed pilot network.}
 }
 \value{
 A \code{SpectralArdEstimate} object, a list with elements
@@ -52,6 +55,16 @@ and returns the spectrum estimate
 negative eigenvalues to zero. The estimated edge-probability matrix is
 \eqn{\tilde P = \tilde U \tilde \Sigma \tilde U^\top}.
 }
+\section{Conditions}{
+
+An insufficient trait rank raises a \code{spectralard_insufficient_trait_rank}
+error. A numerically singular projected Gram matrix raises a
+\code{spectralard_singular_projection} error. When the estimate exists,
+redundant columns trigger a \code{spectralard_redundant_traits} warning and
+clipping negative eigenvalues triggers a \code{spectralard_clipped_spectrum}
+warning.
+}
+
 \examples{
 set.seed(42)
 

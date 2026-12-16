@@ -37,9 +37,12 @@ pak::pak("alexpghayes/spectralard")
 
 ## Features
 
+- `estimate_rank()` estimates the dimension captured by candidate traits in a fully observed pilot network. `select_traits()` uses group lasso to choose survey questions.
+- `estimate_communities()` clusters estimated singular vectors. `estimate_peer_averages()` averages node characteristics over estimated neighbors.
+- `test_network_equivalence()` tests equality of latent position distributions after seedless alignment.
 - `estimate_spectrum()` estimates the eigenvectors and eigenvalues of the expected adjacency matrix of a random dot product graph from ARD.
 - `latent_positions()`, `edge_probabilities()`, `estimate_degrees()`, and `eigenvector_centrality()` compute quantities derived from the estimate.
-- `ard_tsls()` estimates endogenous peer effects in the linear-in-means model by two-stage least squares, with standard errors. `ard_tsls_corrected()` additionally corrects the moment equations for measurement error in the ARD-based regressors.
+- `ard_tsls()` estimates endogenous peer effects in the linear-in-means model by two-stage least squares, with standard errors. Its optional `contextual` argument adds own characteristics and their estimated peer averages. `ard_tsls_corrected()` additionally corrects the moment equations for measurement error in the ARD-based regressors.
 - `sample_graph()` samples undirected networks from an estimate, in memory-bounded chunks.
 - `simulate_ard_data()` samples a network from a degree-corrected stochastic blockmodel, generates traits correlated with the latent positions, and aggregates them into ARD.
 
@@ -78,11 +81,10 @@ The estimated eigenvalues are close to the eigenvalues of the expected adjacency
 sim$s_pop$d
 ```
 
-Clustering the estimated latent positions recovers the blocks.
+Clustering the estimated singular vectors recovers the blocks.
 
 ```{r quickstart-clusters}
-X <- latent_positions(estimate)
-clusters <- kmeans(X, centers = 3, nstart = 10)$cluster
+clusters <- estimate_communities(estimate, centers = 3, nstart = 10)$cluster
 table(clusters, sim$z)
 ```
 
@@ -113,6 +115,29 @@ sample_graph(estimate)
 ```
 
 See `vignette("two-stage-least-squares")` for estimation of peer effects.
+
+## Choosing traits in a pilot network
+
+With a fully observed network, screen the dimensions associated with a candidate survey before fitting the group lasso. The latter requires `glmnet` and `RSpectra`.
+
+```r
+set.seed(42)
+screen <- estimate_rank(sim$A, sim$traits)
+survey <- select_traits(sim$A, sim$traits, khat = screen$rank_estimate)
+survey$selected
+```
+
+The rank test discards redundant directions after centering. The group lasso orders traits by first entry, breaking ties by input column order. The warning class `spectralard_redundant_traits` flags redundant inputs in the pilot and spectrum estimators.
+
+By default, `selection = "span_k"` keeps taking traits until their uncentered columns span `khat` dimensions. This keeps every earlier entrant, so the survey can contain more than `khat` traits. If the path runs out first, the function reports an error. Use `selection = "first_k"` for a fixed budget of `khat` traits.
+
+```r
+fixed <- select_traits(sim$A, sim$traits, khat = screen$rank_estimate,
+                       selection = "first_k")
+fixed$selected_rank
+```
+
+For network comparisons, install `reticulate` and select a Python environment containing `graspologic`, `joblib`, `numpy`, `scikit-learn`, and `threadpoolctl`. The pilot and ARD estimators run entirely in R.
 
 ## Related work
 

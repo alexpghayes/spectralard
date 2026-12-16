@@ -1,6 +1,6 @@
 #' ARD-based two-stage least squares for peer effects
 #'
-#' Estimates the linear-in-means model without contextual peer effects,
+#' By default, estimates the linear-in-means model without contextual effects,
 #' \deqn{y_i = \beta_0 + W_i \beta_W + x_i^\top \beta_X + \beta_{gy} G_{i\cdot} y + \epsilon_i,}
 #' where \eqn{G = D^{-1} A} averages over neighbors, using only ARD, degrees,
 #' traits, and outcomes.
@@ -83,6 +83,14 @@
 #' @param vcov_type The covariance estimator: `"HC1"` (the default) or
 #'   `"HC0"` for heteroskedasticity-robust standard errors, or `"classical"`
 #'   for the homoskedastic formula from the paper.
+#' @param contextual Optional numeric vector or matrix of additional node
+#'   characteristics, one row per node. Supply these separately from
+#'   `traits`. Both own values and their estimated peer averages enter the
+#'   regressors and instruments. The higher-order instruments still use the
+#'   original `traits` and latent positions. Peer averages use the same
+#'   normalization as the outcome. The coefficient names have prefixes
+#'   `own_` and `peer_`. Each contextual average needs independent
+#'   variation after controlling for the other regressors.
 #'
 #' @return An `ArdTsls` object, a list with elements
 #'   - `coefficients`: named vector of estimates. `peer_effect` is the
@@ -130,7 +138,8 @@ ard_tsls <- function(
   traits,
   degrees = NULL,
   normalization = c("observed", "fitted"),
-  vcov_type = c("HC1", "HC0", "classical")
+  vcov_type = c("HC1", "HC0", "classical"),
+  contextual = NULL
 ) {
   check_estimate(object)
   normalization <- match.arg(normalization)
@@ -188,13 +197,48 @@ ard_tsls <- function(
   GX <- Gtilde(Xtilde)
   G2W <- Gtilde(GW)
 
-  Z <- cbind(intercept = 1, traits, Xtilde, peer_effect = as.numeric(Gy))
-  H <- cbind(1, traits, GW, Xtilde, GX, G2W, Gtilde(GX), Gtilde(G2W))
+  controls <- traits
+  if (!is.null(contextual)) {
+    if (is.numeric(contextual) && is.null(dim(contextual))) {
+      contextual <- matrix(contextual, ncol = 1L)
+    }
+    own <- as_numeric_matrix(contextual, "contextual")
+    if (nrow(own) != n || !ncol(own)) {
+      cli::cli_abort(
+        "{.arg contextual} must have {n} rows and at least one column."
+      )
+    }
+    labels <- colnames(own)
+    if (is.null(labels)) {
+      labels <- paste0("context", seq_len(ncol(own)))
+    }
+    peer <- Gtilde(own)
+    colnames(own) <- paste0("own_", labels)
+    colnames(peer) <- paste0("peer_", labels)
+    controls <- cbind(traits, own, peer)
+    if (
+      anyNA(labels) ||
+        any(!nzchar(labels)) ||
+        anyDuplicated(c(
+          "intercept",
+          colnames(controls),
+          colnames(Xtilde),
+          "peer_effect"
+        ))
+    ) {
+      cli::cli_abort(
+        "Choose unique, nonempty trait and contextual names that avoid coefficient name conflicts."
+      )
+    }
+  }
+
+  Z <- cbind(intercept = 1, controls, Xtilde, peer_effect = as.numeric(Gy))
+  H <- cbind(1, controls, GW, Xtilde, GX, G2W, Gtilde(GX), Gtilde(G2W))
 
   if (qr(Z)$rank < ncol(Z)) {
     cli::cli_abort(c(
-      "The regressor matrix {.code [1, W, Xtilde, Gtilde y]} is rank deficient.",
-      "i" = "Remove constant or collinear columns from {.arg traits}."
+      "The regressor matrix is rank deficient.",
+      "i" = "Check {.arg traits} and any contextual effects for constant or collinear columns."
     ))
   }
 
@@ -225,11 +269,12 @@ ard_tsls <- function(
   sigma2 <- sum(residuals^2) / n
 
   if (vcov_type == "classical") {
-    V <- sigma2 * solve_or_abort(
-      crossprod(Z),
-      message = "The regressor matrix is numerically singular.",
-      call = environment()
-    )
+    V <- sigma2 *
+      solve_or_abort(
+        crossprod(Z),
+        message = "The regressor matrix is numerically singular.",
+        call = environment()
+      )
   } else {
     bread <- solve_or_abort(
       crossprod(PZ),

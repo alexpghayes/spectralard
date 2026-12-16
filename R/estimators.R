@@ -38,9 +38,9 @@ as_numeric_matrix <- function(x, arg, call = parent.frame()) {
     cli::cli_abort("{.arg {arg}} must be a matrix.", call = call)
   }
   x <- as.matrix(x)
-  if (!is.numeric(x) || anyNA(x)) {
+  if (!is.numeric(x) || any(!is.finite(x))) {
     cli::cli_abort(
-      "{.arg {arg}} must be a numeric matrix without any {.code NA} entries.",
+      "{.arg {arg}} must be a numeric matrix without {.code NA} or infinite entries.",
       call = call
     )
   }
@@ -83,12 +83,23 @@ psd_sqrt <- function(S) {
 #'   `traits`. Missing data is not allowed. Base matrices and objects from the
 #'   'Matrix' package are accepted.
 #' @param traits An `n` by `p` numeric matrix of node-level traits, aligned
-#'   with `ard`. Missing data is not allowed.
+#'   with `ard`. Missing data is not allowed. Redundant columns trigger a
+#'   warning when the uncentered matrix still supports `khat`. All columns
+#'   enter the fit, so repeating a trait can change its weight.
 #' @param khat The rank of the network model, a single positive integer no
 #'   larger than the rank of `traits`. Defaults to `ncol(traits)`. If the
 #'   network model has lower rank than this, the extra dimensions are noise,
 #'   so supplying the rank is recommended when it is known or can be
-#'   estimated, for instance from a scree plot of `svd(ard)$d`.
+#'   estimated, for instance from a scree plot of `svd(ard)$d` or by
+#'   applying [estimate_rank()] to a fully observed pilot network.
+#'
+#' @section Conditions:
+#' An insufficient trait rank raises a `spectralard_insufficient_trait_rank`
+#' error. A numerically singular projected Gram matrix raises a
+#' `spectralard_singular_projection` error. When the estimate exists,
+#' redundant columns trigger a `spectralard_redundant_traits` warning and
+#' clipping negative eigenvalues triggers a `spectralard_clipped_spectrum`
+#' warning.
 #'
 #' @returns A `SpectralArdEstimate` object, a list with elements
 #'   - `Utilde`: `n` by `khat` matrix of estimated eigenvectors.
@@ -143,7 +154,8 @@ estimate_spectrum <- function(ard, traits, khat = NULL) {
   if (
     !is.numeric(khat) ||
       length(khat) != 1 ||
-      is.na(khat) ||
+      !is.finite(khat) ||
+      khat > .Machine$integer.max ||
       khat < 1 ||
       khat != round(khat)
   ) {
@@ -151,14 +163,22 @@ estimate_spectrum <- function(ard, traits, khat = NULL) {
   }
   khat <- as.integer(khat)
 
-  trait_rank <- qr(traits)$rank
+  if (!nrow(traits) || !ncol(traits)) {
+    cli::cli_abort("Supply at least one node and one trait.")
+  }
+  sv_W <- svd(traits, nu = 0, nv = 0)$d
+  trait_rank <- sum(retained_directions(sv_W, dim(traits)))
   if (khat > trait_rank) {
-    cli::cli_abort(c(
-      "{.arg khat} ({khat}) exceeds the rank of {.arg traits} ({trait_rank}).",
-      "i" = "Identification requires at least {.arg khat} linearly independent traits."
-    ))
+    cli::cli_abort(
+      c(
+        "{.arg khat} ({khat}) exceeds the rank of {.arg traits} ({trait_rank}).",
+        "i" = "Identification requires at least {.arg khat} linearly independent traits."
+      ),
+      class = "spectralard_insufficient_trait_rank"
+    )
   }
 
+  warn_redundant_traits(trait_rank, ncol(traits), "spectrum")
   s_ard <- svd(ard, nu = khat, nv = 0)
   Utilde <- s_ard$u
 
@@ -169,10 +189,13 @@ estimate_spectrum <- function(ard, traits, khat = NULL) {
   Dtilde <- tcrossprod(UtW)
 
   if (rcond(Dtilde) < sqrt(.Machine$double.eps)) {
-    cli::cli_abort(c(
-      "The projected trait Gram matrix {.code t(Utilde) %*% W %*% t(W) %*% Utilde} is numerically singular.",
-      "i" = "The traits may not cover every latent direction, or {.arg khat} may be too large."
-    ))
+    cli::cli_abort(
+      c(
+        "The projected trait Gram matrix {.code t(Utilde) %*% W %*% t(W) %*% Utilde} is numerically singular.",
+        "i" = "The traits may not cover every latent direction, or {.arg khat} may be too large."
+      ),
+      class = "spectralard_singular_projection"
+    )
   }
 
   # M = N D^{-1}, and D is symmetric, so M^T = D^{-1} N^T
@@ -183,13 +206,15 @@ estimate_spectrum <- function(ard, traits, khat = NULL) {
   attr(Sigmatilde, "num_clipped") <- NULL
 
   if (num_clipped > 0) {
-    cli::cli_warn(c(
-      "{num_clipped} of {khat} eigenvalue{?s} of the symmetrized spectrum estimate {?was/were} negative and set to zero.",
-      "i" = "This can indicate that {.arg khat} exceeds the rank of the network model."
-    ))
+    cli::cli_warn(
+      c(
+        "{num_clipped} of {khat} eigenvalue{?s} of the symmetrized spectrum estimate {?was/were} negative and set to zero.",
+        "i" = "This can indicate that {.arg khat} exceeds the rank of the network model."
+      ),
+      class = "spectralard_clipped_spectrum"
+    )
   }
 
-  sv_W <- svd(traits, nu = 0, nv = 0)$d
   sv_UtW <- svd(UtW, nu = 0, nv = 0)$d
   trait_coverage <- sv_UtW[khat] / sv_W[1]
 

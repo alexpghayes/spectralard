@@ -1,3 +1,35 @@
+# spectralard (development version)
+
+## Pilot survey design
+
+* `estimate_rank()` estimates how many network dimensions the candidate
+  traits capture in a fully observed pilot. Its permutation test uses
+  canonical correlation analysis on the independent directions of the
+  centered traits. Duplicate, constant and collinear columns no longer
+  contribute spurious directions. Numerical ties count as exceedances.
+* `select_traits()` follows the group-lasso path in order of first entry.
+  The default, `selection = "span_k"`, retains every entrant until the
+  uncentered trait matrix has rank `khat`. This can take more than `khat`
+  traits. Use `selection = "first_k"` for a fixed number of questions.
+  Ties follow input column order and rank zero returns an empty survey.
+  Both rules require the optional packages glmnet and RSpectra.
+
+## Network estimation and inference
+
+* `estimate_spectrum()` uses the same numerical rank tolerance as the pilot
+  and warns about redundant trait columns even when the requested rank is
+  feasible. Separate condition classes identify insufficient trait rank,
+  singular projections and eigenvalue clipping.
+* `estimate_communities()` clusters the estimated singular vectors by k-means.
+* `estimate_peer_averages()` computes peer weights or applies them to node
+  characteristics or outcomes. Nodes with zero fitted degree receive the
+  overall mean and trigger a warning.
+* `ard_tsls()` accepts additional `contextual` characteristics and includes
+  both their own values and estimated peer averages.
+* `test_network_equivalence()` tests equality of latent position
+  distributions after seedless Procrustes alignment. It uses reticulate
+  and a Python environment with graspologic.
+
 # spectralard 0.1.1
 
 * `ard_tsls()` gains `normalization = c("observed", "fitted")`. With

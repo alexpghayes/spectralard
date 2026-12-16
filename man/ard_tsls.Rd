@@ -10,7 +10,8 @@ ard_tsls(
   traits,
   degrees = NULL,
   normalization = c("observed", "fitted"),
-  vcov_type = c("HC1", "HC0", "classical")
+  vcov_type = c("HC1", "HC0", "classical"),
+  contextual = NULL
 )
 }
 \arguments{
@@ -34,6 +35,15 @@ observed degrees, and \code{"fitted"} divides by the fitted degrees
 \item{vcov_type}{The covariance estimator: \code{"HC1"} (the default) or
 \code{"HC0"} for heteroskedasticity-robust standard errors, or \code{"classical"}
 for the homoskedastic formula from the paper.}
+
+\item{contextual}{Optional numeric vector or matrix of additional node
+characteristics, one row per node. Supply these separately from
+\code{traits}. Both own values and their estimated peer averages enter the
+regressors and instruments. The higher-order instruments still use the
+original \code{traits} and latent positions. Peer averages use the same
+normalization as the outcome. The coefficient names have prefixes
+\code{own_} and \code{peer_}. Each contextual average needs independent
+variation after controlling for the other regressors.}
 }
 \value{
 An \code{ArdTsls} object, a list with elements
@@ -52,7 +62,7 @@ Use \code{\link[stats:coef]{stats::coef()}}, \code{\link[stats:vcov]{stats::vcov
 results.
 }
 \description{
-Estimates the linear-in-means model without contextual peer effects,
+By default, estimates the linear-in-means model without contextual effects,
 \deqn{y_i = \beta_0 + W_i \beta_W + x_i^\top \beta_X + \beta_{gy} G_{i\cdot} y + \epsilon_i,}
 where \eqn{G = D^{-1} A} averages over neighbors, using only ARD, degrees,
 traits, and outcomes.
