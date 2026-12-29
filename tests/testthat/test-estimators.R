@@ -154,6 +154,7 @@ test_that("ard_tsls implements Definition 5.1 and recovers the peer effect", {
 
   est <- estimate_spectrum(sim$ard, W, khat = 2)
   fit <- ard_tsls(est, y, W, d)
+  expect_match(cli::cli_fmt(print(fit), collapse = TRUE), "Estimator: TSLS")
 
   # Reference implementation with dense matrices
   Gt <- edge_probabilities(est) / d
@@ -276,11 +277,21 @@ corrected_data <- function(seed = 5, n = 300) {
   list(ard = as.matrix(A %*% W), W = W, y = y, d = d)
 }
 
-test_that("ard_tsls_corrected without correction is ordinary 2SLS", {
+test_that("ard_tsls_corrected corrects latent columns and optionally the peer column", {
   dat <- corrected_data()
-  fit <- ard_tsls_corrected(dat$ard, dat$W, dat$y, dat$d, correction = "none")
+  pilot <- ard_tsls_corrected(dat$ard, dat$W, dat$y, dat$d)
+  full <- ard_tsls_corrected(dat$ard, dat$W, dat$y, dat$d, correction = "full")
+  expect_identical(pilot$method, "pilot")
+  expect_match(
+    cli::cli_fmt(print(pilot), collapse = TRUE),
+    "Estimator: Latent-corrected TSLS"
+  )
+  expect_match(
+    cli::cli_fmt(print(full), collapse = TRUE),
+    "Estimator: Jointly corrected TSLS"
+  )
 
-  # Rebuild the calibration-only regressors and instruments directly
+  # Rebuild the calibrated design and solve the corrected moments directly.
   Q <- dat$ard
   W <- dat$W
   d <- dat$d
@@ -293,34 +304,159 @@ test_that("ard_tsls_corrected without correction is ordinary 2SLS", {
   peer <- (P_hat %*% r) / d + cbind(1, Q / d) %*% b
   X <- cbind(1, W, Q / mean(d), peer)
   R <- cbind(1, W, Q / mean(d), Q / d)
-  PR <- R %*% solve(crossprod(R), t(R))
-  theta <- solve(t(X) %*% PR %*% X, t(X) %*% PR %*% dat$y)
-  expect_equal(unname(coef(fit)), as.numeric(theta), tolerance = 1e-8)
+  estimate <- function(K) {
+    H <- crossprod(R, X) - nrow(R) * K
+    L <- t(H) %*% solve(crossprod(R))
+    as.numeric(solve(L %*% H, L %*% crossprod(R, dat$y)))
+  }
+
+  frame <- corrected_frame(Q, d, W, "bernoulli")
+  K <- corrected_latent_covariance(frame)
+  theta <- estimate(K)
+  expect_equal(unname(coef(pilot)), theta, tolerance = 1e-8)
+
+  mu <- as.numeric(X %*% theta)
+  K[, ncol(K)] <- corrected_peer_covariance(frame, mu)
+  expect_equal(unname(coef(full)), estimate(K), tolerance = 1e-8)
+})
+
+test_that("debiased joint TSLS uses observed outcomes and adjusts for peer-trait noise", {
+  dat <- corrected_data(n = 60)
+  W <- dat$W
+  Y <- dat$ard
+  n <- nrow(W)
+  p <- ncol(W)
+  f <- corrected_frame(Y, dat$d, W, "bernoulli")
+  v <- f$variance
+  d <- f$mean_degree
+  t_mean <- (f$mean_network %*% W) / d
+  R <- diag(n) - tcrossprod(qr.Q(qr(cbind(1, W))))
+  total <- matrix(0, p, p)
+  for (i in seq_len(n)) {
+    centered <- sweep(W, 2, t_mean[i, ], "-")
+    total <- total + crossprod(centered, centered * v[i, ]) / d[i]^2
+  }
+
+  K <- corrected_latent_covariance(f)
+  latent <- (1 + p) + seq_len(p)
+  K[latent + p, latent] <- K[latent + p, latent] + total / (n * f$scale)
+  expect_equal(corrected_latent_covariance(f, debiased = TRUE), K)
+
+  X <- cbind(f$controls, corrected_peer(f, dat$y))
+  F <- diag(n) - tcrossprod(f$h, W)
+  z <- drop(crossprod(F, R %*% dat$y))
+  for (i in seq_len(n)) {
+    for (j in seq_len(n)) {
+      dz <- F[i, i] * z[j]
+      if (i != j) {
+        dz <- dz + F[i, j] * z[i]
+      }
+      instrument <- c(
+        rep(0, p + 1),
+        W[j, ] / f$scale,
+        (W[j, ] - Y[i, ] / dat$d[i]) / d[i]
+      )
+      K[, ncol(K)] <- K[, ncol(K)] - v[i, j] * instrument * dz / (d[i] * n)
+    }
+  }
+  expected <- corrected_tsls(dat$y, X, f$instruments, K)
+  fit <- ard_tsls_corrected(Y, W, dat$y, dat$d, correction = "debiased")
+  expect_identical(fit$method, "debiased")
+  expect_match(cli::cli_fmt(print(fit), collapse = TRUE), "Debiased joint TSLS")
+  expect_equal(
+    unname(coef(fit)),
+    unname(expected$coefficients),
+    tolerance = 1e-8
+  )
+  expect_equal(unname(vcov(fit)), unname(expected$vcov), tolerance = 1e-8)
 })
 
 test_that("ard_tsls_corrected returns labelled, symmetric output", {
   dat <- corrected_data()
-  for (correction in c("full", "none")) {
+  for (correction in c("pilot", "full")) {
     for (edges in c("bernoulli", "poisson")) {
       fit <- ard_tsls_corrected(dat$ard, dat$W, dat$y, dat$d, edges, correction)
       expect_s3_class(fit, "ArdTsls")
       expect_equal(names(coef(fit))[length(coef(fit))], "peer_effect")
       expect_true(isSymmetric(unname(vcov(fit))))
-      expect_equal(
-        fit$method,
-        if (correction == "full") "corrected" else "uncorrected"
-      )
+      expect_identical(fit$method, correction)
     }
   }
   fit <- ard_tsls_corrected(dat$ard, dat$W, dat$y, dat$d)
   expect_lt(abs(coef(fit)[["peer_effect"]] - 0.4), 0.2)
 })
 
+test_that("isolates stay in TSLS but never enter peer averages", {
+  dat <- corrected_data()
+  W <- rbind(dat$W, c(0.3, 0.4))
+  y <- c(dat$y, 1.25)
+  d <- c(dat$d, 0)
+  Y <- rbind(dat$ard, c(0, 0))
+  i <- length(d)
+  spec <- estimate_spectrum(Y, W, khat = 2)
+  fit <- ard_tsls(spec, y, W, d)
+  expect_equal(fit$n, i)
+  expect_equal(length(residuals(fit)), i)
+  expect_equal(sum(is.finite(vcov(fit))), length(vcov(fit)))
+
+  f <- corrected_frame(Y, d, W, "bernoulli")
+  expect_equal(f$scale, mean(d))
+  expect_equal(f$mean_degree[i], 0)
+  expect_equal(unname(f$peer_traits[i, ]), c(0, 0))
+  expect_equal(corrected_peer(f, rep(1, i)), as.numeric(d > 0))
+  expect_equal(corrected_peer(f, W[, 1]), unname(f$peer_traits[, 1]))
+  expect_equal(corrected_peer(f, y)[i], 0)
+  expect_equal(unname(f$variance[i, ]), numeric(i))
+  expect_equal(
+    corrected_peer_covariance(f, rep(1, i)),
+    numeric(ncol(f$instruments)),
+    tolerance = 1e-10
+  )
+  for (method in c("pilot", "full", "debiased")) {
+    fit <- ard_tsls_corrected(Y, W, y, d, correction = method)
+    expect_equal(fit$n, i)
+    expect_equal(sum(is.finite(vcov(fit))), length(vcov(fit)))
+    expect_equal(sum(is.finite(coef(fit))), length(coef(fit)))
+    expect_equal(
+      residuals(fit)[i],
+      unname(y[i] - sum(c(1, W[i, ]) * coef(fit)[1:3]))
+    )
+  }
+})
+
 test_that("ard_tsls_corrected validates inputs", {
   dat <- corrected_data()
-  expect_error(
-    ard_tsls_corrected(dat$ard, dat$W, dat$y, replace(dat$d, 1, 0)),
-    "positive"
+  expect_snapshot(
+    cran = TRUE,
+    error = TRUE,
+    ard_tsls_corrected(dat$ard, dat$W, dat$y, dat$d, correction = "none")
+  )
+  expect_snapshot(
+    cran = TRUE,
+    error = TRUE,
+    ard_tsls_corrected(
+      dat$ard,
+      dat$W,
+      dat$y,
+      dat$d,
+      edges = "poisson",
+      correction = "debiased"
+    )
+  )
+  expect_snapshot(
+    cran = TRUE,
+    error = TRUE,
+    ard_tsls_corrected(dat$ard, dat$W, dat$y, replace(dat$d, 1, 0))
+  )
+  expect_snapshot(
+    cran = TRUE,
+    error = TRUE,
+    ard_tsls_corrected(dat$ard, dat$W, dat$y, replace(dat$d, 1, -1))
+  )
+  expect_snapshot(
+    cran = TRUE,
+    error = TRUE,
+    ard_tsls_corrected(dat$ard, dat$W, dat$y, dat$d * 0)
   )
   expect_error(ard_tsls_corrected(dat$ard, dat$W, dat$y[-1], dat$d), "length")
   expect_error(
@@ -416,4 +552,43 @@ test_that("redundant raw traits warn when supported and fail otherwise", {
   expect_snapshot(cran = TRUE, error = TRUE, estimate_spectrum(W, W, khat = 4))
   # A complete set of indicators is dependent only after centering.
   expect_silent(estimate_spectrum(diag(3), diag(3), khat = 3))
+})
+
+test_that("the direct and spectral corrections agree for a square positive fit", {
+  dat <- corrected_data()
+  fit <- function(...) {
+    ard_tsls_corrected(
+      dat$ard,
+      dat$W,
+      dat$y,
+      dat$d,
+      correction = "debiased",
+      ...
+    )
+  }
+  expect_identical(fit(), fit(clip = TRUE, clip_peer = TRUE))
+  for (clip in c(FALSE, TRUE)) {
+    for (peer in c(FALSE, TRUE)) {
+      direct <- fit(clip = clip, clip_peer = peer)
+      spectral <- ard_tsls_calibrated(
+        dat$ard,
+        dat$W,
+        dat$y,
+        dat$d,
+        corrected = TRUE,
+        clip = clip,
+        clip_peer = peer
+      )
+      expect_equal(
+        coef(direct)[["peer_effect"]],
+        coef(spectral)[["peer_effect"]],
+        tolerance = 1e-8
+      )
+      expect_equal(
+        vcov(direct)["peer_effect", "peer_effect"],
+        vcov(spectral)["peer_effect", "peer_effect"],
+        tolerance = 1e-8
+      )
+    }
+  }
 })

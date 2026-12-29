@@ -2,7 +2,7 @@
 % Please edit documentation in R/tsls.R
 \name{ard_tsls}
 \alias{ard_tsls}
-\title{ARD-based two-stage least squares for peer effects}
+\title{ARD-based two-stage least squares (TSLS) for peer effects}
 \usage{
 ard_tsls(
   object,
@@ -24,7 +24,7 @@ outcome model, usually the traits used to construct the ARD. Must not
 contain a constant column, since the intercept is included separately.}
 
 \item{degrees}{A numeric vector of the observed degrees, of length \code{n}.
-All degrees must be positive. Required when
+Use finite, nonnegative degrees. Required when
 \code{normalization = "observed"} and ignored otherwise.}
 
 \item{normalization}{How to normalize \eqn{\tilde P} into an averaging
@@ -65,7 +65,9 @@ results.
 By default, estimates the linear-in-means model without contextual effects,
 \deqn{y_i = \beta_0 + W_i \beta_W + x_i^\top \beta_X + \beta_{gy} G_{i\cdot} y + \epsilon_i,}
 where \eqn{G = D^{-1} A} averages over neighbors, using only ARD, degrees,
-traits, and outcomes.
+traits, and outcomes. With observed degrees, nodes with no neighbors
+have zero peer averages and remain in the regression. The inverse degree
+is defined as zero at these nodes.
 }
 \details{
 The unknown averaging operator is replaced by
@@ -112,8 +114,12 @@ essentially unbiased estimates. With estimated \eqn{\tilde P},
 though confidence intervals can still undercover. Other sources of error,
 such as imperfect latent controls, remain.
 
-\code{\link[=ard_tsls_corrected]{ard_tsls_corrected()}} keeps the observed degrees and instead accounts for
-the mismatch; see the section with the same name on its help page.
+\code{\link[=ard_tsls_calibrated]{ard_tsls_calibrated()}} fits the calibrated specification with a chosen
+network rank, optionally correcting both moment blocks.
+\code{\link[=ard_tsls_corrected]{ard_tsls_corrected()}} calibrates the peer average using observed degrees
+and corrects the latent controls. Its joint estimators also correct the peer
+column. Debiased joint TSLS accounts for noise in mean peer traits and
+uses observed outcomes for the peer correction in a single TSLS fit.
 
 By default, standard errors are heteroskedasticity-robust. With
 \eqn{\hat Z = P_H \tilde Z} and residuals
@@ -144,7 +150,7 @@ sim <- simulate_ard_data(
 A <- sim$A
 W <- sim$traits
 degrees <- Matrix::rowSums(A)
-G <- A / degrees
+G <- A / replace(degrees, degrees == 0, Inf)
 
 # Simulate outcomes with a peer effect of 0.4
 X <- sim$s_pop$u \%*\% diag(sqrt(sim$s_pop$d) / sqrt(mean(sim$s_pop$d) / n))

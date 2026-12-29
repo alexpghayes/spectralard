@@ -20,6 +20,7 @@ reference:
 - title: Peer effects
   contents:
   - ard_tsls
+  - ard_tsls_calibrated
   - ard_tsls_corrected
 - title: Simulation and data
   contents:

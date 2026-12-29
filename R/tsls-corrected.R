@@ -1,101 +1,93 @@
-# Port of R/lim-phase2-corrected.R from the paper repository, which implements
-# the appendix section "Joint correction for measurement error"
-# (lim_phase2c_estimate) and the outcome-feedback term
-# (lim_phase2c_feedback_covariance, lim_phase2c_estimate_feedback).
-
-#' Measurement-error-corrected ARD 2SLS for peer effects
+#' Covariance-corrected TSLS for peer effects
 #'
-#' A variant of [ard_tsls()] that corrects the two-stage least squares moment
-#' equations for the estimation error in the ARD-based regressors and
-#' instruments, following the paper's appendix on joint correction for
-#' measurement error. The correction is first order, and its theoretical
-#' justification is left to future work in the paper.
+#' These estimators calibrate the peer average and correct the two-stage least
+#' squares (TSLS) moments for measurement error in the latent controls. The
+#' joint estimators also correct the peer column. Use [ard_tsls_calibrated()]
+#' to fit calibrated TSLS with or without both corrections at a specified
+#' rank. The theoretical justification of the corrections remains open.
 #'
-#' The estimator assumes that the number of traits equals the rank of the
-#' network model (`p = k`), that every degree is positive, that ARD counts and
-#' degrees include self-loops (each counted once), and that
-#' \eqn{\mathrm{sym}(W^\top Y)} is positive definite. Unlike [ard_tsls()], it
-#' does not use [estimate_spectrum()]: it estimates the mean network as
+#' All variants assume that the number of traits equals the rank of the
+#' network model (`p = k`), that ARD counts and degrees include any
+#' self-loops (each counted once), and that
+#' \eqn{\mathrm{sym}(W^\top Y)} is positive definite. They estimate the mean
+#' network directly as
 #' \eqn{\hat P = Y M^{-1} Y^\top} with \eqn{M = (W^\top Y + Y^\top W) / 2}.
 #'
-#' Both estimators use the same regressors and instruments. The peer
-#' regressor is calibrated: it averages the part of `y` explained by an
-#' intercept and the traits exactly, using the observed mean peer traits
-#' `ard / degrees`, and averages the remaining residuals with
-#' \eqn{D^{-1} \hat P}. The controls are an intercept, the traits, and the
-#' latent-position proxies `ard / mean(degrees)`. The instruments are the
-#' controls and the mean peer traits.
+#' The controls are an intercept, the traits, and the latent-position proxies
+#' `ard / mean(degrees)`. The instruments are the controls and the observed
+#' mean peer traits `ard / degrees`.
 #'
-#' - `correction = "none"` is ordinary 2SLS with these regressors.
-#' - `correction = "full"` (the default) first subtracts, from the
-#'   instrument-regressor cross-products, the estimated covariance between the
-#'   errors in the instruments and the errors in the latent-position proxies,
-#'   which share the same edges. At the fitted mean outcome and peer effect
-#'   from that fit, it then also subtracts the covariance between the
-#'   instrument errors and the error in the peer regressor. That covariance
-#'   includes a feedback term, because the outcome
-#'   \eqn{y = (I - \beta G)^{-1} \eta} itself depends on the realized edges.
-#'   Finally it refits once.
-#'
-#' The feedback term matters most in sparse networks with large peer effects,
-#' where the correction without it leaves a bias that grows with `n`. In dense
-#' networks it can slightly overcorrect. Its derivation has not been
-#' verified.
+#' - **Latent-corrected TSLS** (`correction = "pilot"`, the default) subtracts
+#'   the estimated covariance between instrument errors and latent-control
+#'   errors from the latent columns of the instrument-regressor cross-product.
+#'   This requires one TSLS fit.
+#' - **Jointly corrected TSLS** (`correction = "full"`) first fits
+#'   latent-corrected TSLS. Holding its fitted outcomes fixed, it estimates
+#'   the covariance between instrument errors and the error in the peer
+#'   average. It subtracts this covariance from the peer column, keeps the
+#'   latent-control correction, and refits once.
+#' - **Debiased joint TSLS** (`correction = "debiased"`, experimental) uses
+#'   one TSLS fit for Bernoulli networks. It adds the estimated variance of
+#'   mean peer traits to the covariance between peer-trait instruments and
+#'   latent controls. It evaluates the peer covariance at the observed
+#'   outcomes `y`, so both corrections are available before fitting TSLS.
 #'
 #' Covariances are computed by linearizing the errors in the conditionally
-#' independent edges, using edge variances from \eqn{\hat P} truncated at zero
-#' (and, for Bernoulli edges, capped at one). Standard errors are sandwich
-#' standard errors from the centered moment contributions.
+#' independent edges. Clipping applies only when estimating the corrections.
+#' The calibrated peer regressor uses the original reconstruction and
+#' observed degrees. We compute sandwich standard errors from the centered
+#' moment contributions.
 #'
 #' The computation forms several dense `n` by `n` matrices, so memory grows
 #' with \eqn{n^2}.
 #'
 #' @section Matching degrees to the edge probabilities:
-#' Dividing smooth estimated edge probabilities by noisy observed degrees
-#' creates measurement error that every instrument shares, which biases plain
-#' 2SLS towards zero (see the section with the same name in [ard_tsls()]).
-#' This estimator uses the observed degrees but accounts for the mismatch in
-#' two ways:
+#' All variants regress `y` on an intercept and the traits. They average
+#' the fitted part exactly using the observed mean peer traits `ard / degrees`.
+#' Only the residuals are averaged with \eqn{D^{-1} \hat P}. This calibration
+#' takes place before either covariance correction.
 #'
-#' - **Calibration.** The part of `y` explained by an intercept and the
-#'   traits is averaged with the observed mean peer traits `ard / degrees`.
-#'   Their numerator and denominator come from the same realized edges, as in
-#'   the true peer average, so their noise largely cancels. Only the residual
-#'   part of `y` is averaged with \eqn{D^{-1} \hat P}.
-#' - **Covariance correction.** The first-order error in the remaining
-#'   \eqn{D^{-1} \hat P} term is linearized in the edges, including the
-#'   derivative of \eqn{1 / d_i} with respect to node \eqn{i}'s own edges,
-#'   and its covariance with the instruments is subtracted from the moment
-#'   equations.
+#' Supply the observed degrees from the same network that produced `ard`.
+#' Nodes with zero observed degree must have zero ARD counts. They remain
+#' in the regression and calibration. All their peer averages are zero,
+#' including the average of the intercept. A row with zero fitted edge
+#' mass contributes zero to the edge covariance corrections.
 #'
-#' Both steps assume that `degrees` are the observed degrees, the row sums of
-#' the same network that produced `ard`. Do not substitute other degrees:
-#' - Fitted degrees \eqn{\hat P 1} make `ard / degrees` span the intercept,
-#'   so the instruments are collinear and the estimator stops with an error.
-#' - Expected degrees run, but the covariance correction then models the wrong
-#'   error. In sparse simulations with a peer effect of 0.8, expected degrees
-#'   left a bias of -0.1 to -0.16 with near-zero coverage, while observed degrees
-#'   gave a bias below 0.01 and nominal coverage.
+#' When all fitted degrees are positive, using \eqn{\hat P 1} as the divisor
+#' makes the mean peer traits span the intercept, so the instruments are
+#' collinear. Using expected degrees would invalidate the
+#' calibration and the covariance calculations.
 #'
 #' @param ard An `n` by `p` matrix of ARD counts, including self-loops.
 #' @param traits The `n` by `p` matrix of traits used to construct `ard`. Must
 #'   not contain a constant column.
 #' @param y A numeric vector of outcomes of length `n`.
-#' @param degrees A numeric vector of `n` positive observed degrees, counting
-#'   each self-loop once.
+#' @param degrees A numeric vector of `n` finite, nonnegative observed degrees,
+#'   counting each self-loop once. At least one degree must be positive.
 #' @param edges The edge distribution used for edge variances: `"bernoulli"`
 #'   (the default) or `"poisson"`.
-#' @param correction `"full"` (the default) for the measurement-error
-#'   correction, or `"none"` for uncorrected 2SLS with the same regressors and
-#'   instruments.
+#' @param clip Logical. With the default `TRUE`, replace negative reconstructed
+#'   entries by zero. For Bernoulli edges, also cap entries at one. Use these
+#'   values for fitted degrees, fitted peer traits and edge variances in the
+#'   moment corrections. Set `FALSE` to use raw entries, which can produce
+#'   negative variances and negative or nearly zero fitted degrees. This can
+#'   destabilize the fit. The calibrated peer regressor is unchanged.
+#' @param clip_peer Logical. Defaults to `clip`. Override it to change only the
+#'   peer-outcome correction. For example, `clip = FALSE, clip_peer = TRUE`
+#'   removes clipping only from the latent-control correction. Ignored when
+#'   the peer outcome is uncorrected.
+#' @param correction Use `"pilot"` (the default) for latent-corrected TSLS
+#'   or `"full"` for jointly corrected TSLS. For Bernoulli networks,
+#'   `"debiased"` fits debiased joint TSLS.
 #'
 #' @return An `ArdTsls` object, a list with elements `coefficients`, `vcov`
-#'   (sandwich covariance), `residuals`, `n`, and `method`. The coefficient
+#'   (sandwich covariance), `vcov_type`, `residuals`, `n`, and `method`
+#'   (`"pilot"`, `"full"`, or `"debiased"`). The coefficient
 #'   `peer_effect` is the endogenous peer effect. Coefficients named
 #'   `latent_*` are on the latent-position controls `ard / mean(degrees)`.
 #'   Use [stats::coef()], [stats::vcov()], and [stats::confint()] to extract
 #'   results.
-#' @seealso [ard_tsls()] for the estimator analyzed in the paper's main text.
+#' @seealso [ard_tsls()] for TSLS without peer calibration.
 #' @export
 #' @examples
 #' set.seed(1)
@@ -113,21 +105,35 @@
 #'
 #' X <- sim$s_pop$u %*% diag(sqrt(sim$s_pop$d) / sqrt(mean(sim$s_pop$d) / n))
 #' rhs <- 0.5 + W %*% c(0.1, 0.1) + X %*% c(-1, 1) + rnorm(n, sd = 0.1)
-#' y <- as.numeric(Matrix::solve(Matrix::Diagonal(n) - 0.4 * A / degrees, rhs))
+#' G <- A / replace(degrees, degrees == 0, Inf)
+#' y <- as.numeric(Matrix::solve(Matrix::Diagonal(n) - 0.4 * G, rhs))
 #'
-#' fit <- ard_tsls_corrected(ard, W, y, degrees)
-#' fit
-#' confint(fit, "peer_effect")
+#' latent <- ard_tsls_corrected(ard, W, y, degrees)
+#' joint <- ard_tsls_corrected(ard, W, y, degrees, correction = "full")
+#' confint(latent, "peer_effect")
+#' confint(joint, "peer_effect")
+#' debiased <- ard_tsls_corrected(ard, W, y, degrees, correction = "debiased")
+#' confint(debiased, "peer_effect")
 ard_tsls_corrected <- function(
   ard,
   traits,
   y,
   degrees,
   edges = c("bernoulli", "poisson"),
-  correction = c("full", "none")
+  correction = c("pilot", "full", "debiased"),
+  clip = TRUE,
+  clip_peer = clip
 ) {
+  check_tsls_flag(clip, "clip")
+  check_tsls_flag(clip_peer, "clip_peer")
   edges <- match.arg(edges)
   correction <- match.arg(correction)
+  debiased <- correction == "debiased"
+  if (debiased && edges != "bernoulli") {
+    cli::cli_abort(
+      'Debiased joint TSLS requires {.code edges = "bernoulli"}.'
+    )
+  }
 
   ard <- as_numeric_matrix(ard, "ard")
   traits <- as_numeric_matrix(traits, "traits")
@@ -143,10 +149,10 @@ ard_tsls_corrected <- function(
       "{.arg y} must be a numeric vector of length {n} without {.code NA} entries."
     )
   }
-  degrees <- as.numeric(degrees)
-  if (length(degrees) != n || anyNA(degrees) || any(degrees <= 0)) {
+  degrees <- observed_degrees(degrees, n)
+  if (any(ard[degrees == 0, , drop = FALSE] != 0)) {
     cli::cli_abort(
-      "{.arg degrees} must be a vector of {n} positive observed degrees."
+      "Every row of {.arg ard} with zero observed degree must be zero."
     )
   }
   y <- as.numeric(y)
@@ -155,7 +161,7 @@ ard_tsls_corrected <- function(
     colnames(traits) <- paste0("trait", seq_len(ncol(traits)))
   }
 
-  frame <- corrected_frame(ard, degrees, traits, edges)
+  frame <- corrected_frame(ard, degrees, traits, edges, clip)
   X <- cbind(frame$controls, peer_effect = corrected_peer(frame, y))
 
   if (qr(X)$rank < ncol(X)) {
@@ -173,18 +179,21 @@ ard_tsls_corrected <- function(
       "i" = "Pass the observed degrees."
     ))
   }
-  K <- corrected_latent_covariance(frame)
+  K <- corrected_latent_covariance(frame, debiased = debiased)
 
-  fit <- if (correction == "none") {
-    corrected_tsls(y, X, R, 0 * K)
-  } else {
-    # Pilot fit with only the latent-proxy columns corrected
+  if (correction != "pilot" && clip_peer != clip) {
+    P <- tcrossprod(frame$h, frame$counts)
+    peer_edges <- correction_edges(P, edges, clip_peer)
+    frame[names(peer_edges)] <- peer_edges
+  }
+  if (debiased) {
+    K[, ncol(K)] <- corrected_peer_covariance(frame, y)
+  } else if (correction == "full") {
     pilot <- corrected_tsls(y, X, R, K)
     mu <- as.numeric(X %*% pilot$coefficients)
-    K[, ncol(K)] <- corrected_peer_covariance(frame, mu) +
-      corrected_feedback_covariance(frame, mu, pilot$coefficients[ncol(X)])
-    corrected_tsls(y, X, R, K)
+    K[, ncol(K)] <- corrected_peer_covariance(frame, mu)
   }
+  fit <- corrected_tsls(y, X, R, K)
 
   names(fit$coefficients) <- colnames(X)
   dimnames(fit$vcov) <- list(colnames(X), colnames(X))
@@ -196,13 +205,13 @@ ard_tsls_corrected <- function(
       vcov_type = "sandwich",
       residuals = fit$residuals,
       n = n,
-      method = if (correction == "full") "corrected" else "uncorrected"
+      method = correction
     ),
     class = "ArdTsls"
   )
 }
 
-corrected_frame <- function(counts, degree, W, edges) {
+corrected_frame <- function(counts, degree, W, edges, clip = TRUE) {
   n <- nrow(W)
   p <- ncol(W)
 
@@ -216,17 +225,10 @@ corrected_frame <- function(counts, degree, W, edges) {
   }
 
   h <- counts %*% solve(M) # P-hat = h Q'
-  mean_network <- pmax(tcrossprod(h, counts), 0)
-  if (edges == "bernoulli") {
-    mean_network <- pmin(mean_network, 1)
-  }
-  variance <- if (edges == "poisson") {
-    mean_network
-  } else {
-    mean_network * (1 - mean_network)
-  }
+  moments <- correction_edges(tcrossprod(h, counts), edges, clip)
 
   scale <- mean(degree)
+  peer_traits <- counts / degree_divisor(degree)
   basis <- cbind(1, W)
   latent <- counts / scale
   colnames(latent) <- paste0("latent_", colnames(W))
@@ -238,90 +240,44 @@ corrected_frame <- function(counts, degree, W, edges) {
     degree = degree,
     W = W,
     h = h,
-    mean_network = mean_network,
-    variance = variance,
-    mean_degree = rowSums(mean_network),
+    mean_network = moments$mean_network,
+    variance = moments$variance,
+    mean_degree = moments$mean_degree,
     scale = scale,
     basis_qr = qr(basis),
     controls = cbind(intercept = 1, W, latent),
-    instruments = cbind(1, W, counts / scale, counts / degree),
-    peer_traits = counts / degree
+    instruments = cbind(1, W, latent, peer_traits),
+    peer_traits = peer_traits
   )
 }
 
-# Calibrated ARD peer regressor S v = D^{-1} P-hat r_v + [1, Q/d] b_v
+# Calibrate the intercept via G 1 = 1{degree > 0}.
 corrected_peer <- function(frame, v) {
   b <- qr.coef(frame$basis_qr, v)
   r <- as.numeric(qr.resid(frame$basis_qr, v))
   as.numeric(frame$h %*% crossprod(frame$counts, r)) /
-    frame$degree +
-    as.numeric(cbind(1, frame$peer_traits) %*% b)
+    degree_divisor(frame$degree) +
+    as.numeric(cbind(frame$degree > 0, frame$peer_traits) %*% b)
 }
 
-# First-order covariance of the instruments with the latent-control errors.
-# Rows are instruments; columns are regressors [1, W, Q/c, peer].
-corrected_latent_covariance <- function(frame) {
-  n <- frame$n
-  p <- frame$p
-  W <- frame$W
-  v <- frame$variance
-  c0 <- frame$scale
-  d_bar <- frame$mean_degree
-  ell <- 1 + 2 * p
-  m <- 1 + 3 * p
-  K <- matrix(0, m, ell + 1)
-  latent <- (1 + p) + seq_len(p)
-  K[latent, latent] <- crossprod(W, W * colSums(v)) / (n * c0^2)
-  mean_peer_traits <- (frame$mean_network %*% W) / d_bar
-  K[(1 + 2 * p) + seq_len(p), latent] <-
-    (crossprod(W, W * as.numeric(crossprod(1 / d_bar, v))) -
-      crossprod(mean_peer_traits / d_bar, v %*% W)) /
-    (n * c0)
-  K
+# The square model uses the identity basis for the ARD controls.
+corrected_latent_covariance <- function(frame, debiased = FALSE) {
+  K <- latent_correction(frame$W, diag(frame$p), frame$scale, frame, debiased)
+  cbind(K, 0)
 }
 
-# Edge-derivative weights for the peer-regressor error at a mean outcome mu
-corrected_peer_weights <- function(frame, mu) {
-  r <- as.numeric(qr.resid(frame$basis_qr, mu))
-  Hm <- tcrossprod(frame$h, frame$W)
-  rho <- r - as.numeric(crossprod(Hm, r))
-  hm_diag <- diag(Hm)
-  gamma <- -matrix(rho, frame$n, frame$n, byrow = TRUE) +
-    Hm * rho +
-    outer(hm_diag, rho)
-  diag(gamma) <- -rho + rho * hm_diag
-  frame$variance * gamma / frame$mean_degree
-}
-
-# First-order covariance of the instruments with the peer-regressor error
-corrected_peer_covariance <- function(frame, mu) {
-  Wt <- corrected_peer_weights(frame, mu)
-  p <- frame$p
-  n <- frame$n
-  out <- numeric(1 + 3 * p)
-  out[(1 + p) + seq_len(p)] <- colSums(Wt %*% frame$W) / (n * frame$scale)
-  out[(1 + 2 * p) + seq_len(p)] <- colSums(
-    (Wt %*% frame$W - rowSums(Wt) * frame$peer_traits) / frame$mean_degree
-  ) /
-    n
-  out
-}
-
-# Outcome-feedback covariance for the peer column:
-#   K_fb = -(beta / n) R' D-bar^{-1} (I - Hm) psi,
-#   psi_k = sum_j v_kj (mu_k - (S mu)_j) / d-bar_j,
-# evaluated at a pilot mean mu and pilot peer effect beta
-corrected_feedback_covariance <- function(frame, mu, beta_GY) {
-  d_bar <- frame$mean_degree
-  v <- frame$variance
-  peer_mean <- corrected_peer(frame, mu)
-  psi <- mu *
-    as.numeric(v %*% (1 / d_bar)) -
-    as.numeric(v %*% (peer_mean / d_bar))
-  projected <- psi - as.numeric(frame$h %*% crossprod(frame$W, psi))
-  -beta_GY *
-    as.numeric(crossprod(frame$instruments, projected / d_bar)) /
-    frame$n
+corrected_peer_covariance <- function(frame, outcomes) {
+  map <- peer_correction_map(
+    frame$W,
+    diag(frame$p),
+    frame$scale,
+    frame$peer_traits,
+    frame$basis_qr,
+    frame$h,
+    frame$W,
+    frame
+  )
+  as.numeric(map %*% outcomes)
 }
 
 # Corrected-moment 2SLS: solve H' Gamma^{-1} (g - H b) = 0 with

@@ -16,6 +16,29 @@
 
 ## Network estimation and inference
 
+* `ard_tsls()` and `ard_tsls_corrected()` retain nodes with zero observed
+  degree. Their peer averages are zero, including the average of the intercept.
+  The corrected estimators require zero counts for those nodes.
+
+* `ard_tsls()` and `ard_tsls_corrected()` now print the estimator name as
+  TSLS, Latent-corrected TSLS or Jointly corrected TSLS.
+* `ard_tsls_calibrated()` fits the calibrated peer model with or without
+  moment corrections, including when the number of traits exceeds the
+  network rank. A matrix of outcomes reuses the same network reconstruction.
+* `ard_tsls_calibrated()` and `ard_tsls_corrected()` clip reconstructed entries
+  by default when computing the moment corrections. Set `clip = FALSE` to
+  disable clipping, or override `clip_peer` for the peer correction alone.
+* `ard_tsls_corrected()` now defaults to latent-corrected TSLS
+  (`correction = "pilot"`), which calibrates the peer average and corrects
+  the latent controls. Jointly corrected TSLS (`correction = "full"`)
+  adds the peer covariance correction. It no longer
+  includes the outcome feedback term, so previous results will change.
+  The returned `method` records the selected correction. The calibration-only
+  option `"none"` has been removed.
+* `ard_tsls_corrected(correction = "debiased")` adds experimental debiased
+  joint TSLS for Bernoulli networks. It adjusts for noise in mean peer
+  traits and evaluates the peer correction at observed outcomes, requiring
+  only one TSLS fit.
 * `estimate_spectrum()` uses the same numerical rank tolerance as the pilot
   and warns about redundant trait columns even when the requested rank is
   feasible. Separate condition classes identify insufficient trait rank,

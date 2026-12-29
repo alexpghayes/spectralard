@@ -1,9 +1,11 @@
-#' ARD-based two-stage least squares for peer effects
+#' ARD-based two-stage least squares (TSLS) for peer effects
 #'
 #' By default, estimates the linear-in-means model without contextual effects,
 #' \deqn{y_i = \beta_0 + W_i \beta_W + x_i^\top \beta_X + \beta_{gy} G_{i\cdot} y + \epsilon_i,}
 #' where \eqn{G = D^{-1} A} averages over neighbors, using only ARD, degrees,
-#' traits, and outcomes.
+#' traits, and outcomes. With observed degrees, nodes with no neighbors
+#' have zero peer averages and remain in the regression. The inverse degree
+#' is defined as zero at these nodes.
 #'
 #' The unknown averaging operator is replaced by
 #' \eqn{\tilde G = \tilde D^{-1} \tilde P}, where \eqn{\tilde P} is the
@@ -48,8 +50,12 @@
 #' though confidence intervals can still undercover. Other sources of error,
 #' such as imperfect latent controls, remain.
 #'
-#' [ard_tsls_corrected()] keeps the observed degrees and instead accounts for
-#' the mismatch; see the section with the same name on its help page.
+#' [ard_tsls_calibrated()] fits the calibrated specification with a chosen
+#' network rank, optionally correcting both moment blocks.
+#' [ard_tsls_corrected()] calibrates the peer average using observed degrees
+#' and corrects the latent controls. Its joint estimators also correct the peer
+#' column. Debiased joint TSLS accounts for noise in mean peer traits and
+#' uses observed outcomes for the peer correction in a single TSLS fit.
 #'
 #' By default, standard errors are heteroskedasticity-robust. With
 #' \eqn{\hat Z = P_H \tilde Z} and residuals
@@ -74,7 +80,7 @@
 #'   outcome model, usually the traits used to construct the ARD. Must not
 #'   contain a constant column, since the intercept is included separately.
 #' @param degrees A numeric vector of the observed degrees, of length `n`.
-#'   All degrees must be positive. Required when
+#'   Use finite, nonnegative degrees. Required when
 #'   `normalization = "observed"` and ignored otherwise.
 #' @param normalization How to normalize \eqn{\tilde P} into an averaging
 #'   operator: `"observed"` (the default, as in the paper) divides by the
@@ -118,7 +124,7 @@
 #' A <- sim$A
 #' W <- sim$traits
 #' degrees <- Matrix::rowSums(A)
-#' G <- A / degrees
+#' G <- A / replace(degrees, degrees == 0, Inf)
 #'
 #' # Simulate outcomes with a peer effect of 0.4
 #' X <- sim$s_pop$u %*% diag(sqrt(sim$s_pop$d) / sqrt(mean(sim$s_pop$d) / n))
@@ -168,12 +174,11 @@ ard_tsls <- function(
         "{.arg degrees} is required when {.code normalization = \"observed\"}."
       )
     }
-    degrees <- as.numeric(degrees)
-    if (length(degrees) != n || anyNA(degrees) || any(degrees <= 0)) {
-      cli::cli_abort(
-        "{.arg degrees} must be a vector of {n} positive observed degrees."
-      )
-    }
+    degrees <- observed_degrees(degrees, n)
+    # An isolate neither contributes to nor receives a peer average.
+    U[degrees == 0, ] <- 0
+    US[degrees == 0, ] <- 0
+    degrees <- degree_divisor(degrees)
   } else {
     degrees <- as.numeric(US %*% colSums(U))
     if (any(degrees <= 0)) {
@@ -309,9 +314,18 @@ print.ArdTsls <- function(x, ...) {
   se <- sqrt(x$vcov["peer_effect", "peer_effect"])
   est <- x$coefficients[["peer_effect"]]
   ci <- est + c(-1, 1) * stats::qnorm(0.975) * se
-  cli::cli_h1("ARD-based 2SLS (linear-in-means)")
+  estimator <- switch(
+    x$method,
+    baseline = "TSLS",
+    calibrated = "Calibrated TSLS",
+    pilot = "Latent-corrected TSLS",
+    full = "Jointly corrected TSLS",
+    debiased = "Debiased joint TSLS",
+    x$method
+  )
+  cli::cli_h1("ARD-based TSLS (linear-in-means)")
   cli::cli_bullets(c(
-    "i" = "Estimator: {x$method}",
+    "i" = "Estimator: {estimator}",
     "i" = "Nodes: {.val {x$n}}",
     "i" = "Standard errors: {x$vcov_type}",
     "i" = if (!is.null(x$normalization)) "Degrees: {x$normalization}",
@@ -359,3 +373,28 @@ solve_or_abort <- function(a, b, message, hints = character(), call) {
     }
   )
 }
+
+
+observed_degrees <- function(degrees, n, call = parent.frame()) {
+  if (
+    !is.numeric(degrees) ||
+      length(degrees) != n ||
+      any(!is.finite(degrees)) ||
+      any(degrees < 0)
+  ) {
+    cli::cli_abort(
+      "{.arg degrees} must be a vector of {n} finite, nonnegative observed degrees.",
+      call = call
+    )
+  }
+  if (!any(degrees > 0)) {
+    cli::cli_abort(
+      "The peer effect is unidentified when every degree is zero.",
+      call = call
+    )
+  }
+  as.numeric(degrees)
+}
+
+# Use only as a divisor. Keep zeros in the original degrees and their mean.
+degree_divisor <- function(d) replace(d, d == 0, Inf)
