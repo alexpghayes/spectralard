@@ -83,12 +83,17 @@
 <li>
 <code><a href="reference/latent_positions.html">latent_positions()</a></code>, <code><a href="reference/edge_probabilities.html">edge_probabilities()</a></code>, <code><a href="reference/estimate_degrees.html">estimate_degrees()</a></code>, and <code><a href="reference/eigenvector_centrality.html">eigenvector_centrality()</a></code> compute quantities derived from the estimate.</li>
 <li>
-<code><a href="reference/ard_tsls.html">ard_tsls()</a></code> estimates endogenous peer effects in the linear-in-means model by two-stage least squares, with standard errors. Its optional <code>contextual</code> argument adds own characteristics and their estimated peer averages. <code><a href="reference/ard_tsls_corrected.html">ard_tsls_corrected()</a></code> additionally corrects the moment equations for measurement error in the ARD-based regressors.</li>
+<code><a href="reference/ard_tsls.html">ard_tsls()</a></code> estimates endogenous peer effects in the linear-in-means model by two-stage least squares (TSLS), with standard errors. Its optional <code>contextual</code> argument adds own characteristics and their estimated peer averages.</li>
+<li>
+<code><a href="reference/ard_tsls_calibrated.html">ard_tsls_calibrated()</a></code> fits calibrated TSLS using observed peer traits. Set <code>corrected = TRUE</code> to apply both moment corrections. Pass a matrix of outcomes to reuse the survey across fits. The network rank <code>khat</code> may be smaller than the number of traits.</li>
+<li>
+<code><a href="reference/ard_tsls_corrected.html">ard_tsls_corrected()</a></code> fits latent-corrected TSLS by default (<code>correction = "pilot"</code>). Use <code>correction = "full"</code> for jointly corrected TSLS, which adds the peer covariance correction. For Bernoulli networks, <code>correction = "debiased"</code> adjusts for noise in mean peer traits and uses observed outcomes for the peer correction in a single TSLS fit.</li>
 <li>
 <code><a href="reference/sample_graph.html">sample_graph()</a></code> samples undirected networks from an estimate, in memory-bounded chunks.</li>
 <li>
 <code><a href="reference/simulate_ard_data.html">simulate_ard_data()</a></code> samples a network from a degree-corrected stochastic blockmodel, generates traits correlated with the latent positions, and aggregates them into ARD.</li>
 </ul>
+<p>For the moment corrections, both functions default to <code>clip = TRUE</code>. They bound reconstructed Bernoulli probabilities to the unit interval before computing fitted degrees, fitted peer traits and edge variances. For Poisson edges only the lower bound of zero applies. The calibrated peer regressor always uses the original reconstruction and observed degrees. Setting <code>clip = FALSE</code> uses raw entries in both corrections, which can produce negative variances and unstable fits. Use <code>clip = FALSE, clip_peer = TRUE</code> to disable clipping only for the latent controls.</p>
 </div>
 <div class="section level2">
 <h2 id="quick-start">Quick start<a class="anchor" aria-label="anchor" href="#quick-start"></a>

@@ -1,12 +1,11 @@
-# Measurement-error-corrected ARD 2SLS for peer effects
+# Covariance-corrected TSLS for peer effects
 
-A variant of
-[`ard_tsls()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls.md)
-that corrects the two-stage least squares moment equations for the
-estimation error in the ARD-based regressors and instruments, following
-the paper's appendix on joint correction for measurement error. The
-correction is first order, and its theoretical justification is left to
-future work in the paper.
+These estimators calibrate the peer average and correct the two-stage
+least squares (TSLS) moments for measurement error in the latent
+controls. The joint estimators also correct the peer column. Use
+[`ard_tsls_calibrated()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls_calibrated.md)
+to fit calibrated TSLS with or without both corrections at a specified
+rank. The theoretical justification of the corrections remains open.
 
 ## Usage
 
@@ -17,7 +16,9 @@ ard_tsls_corrected(
   y,
   degrees,
   edges = c("bernoulli", "poisson"),
-  correction = c("full", "none")
+  correction = c("pilot", "full", "debiased"),
+  clip = TRUE,
+  clip_peer = clip
 )
 ```
 
@@ -38,8 +39,8 @@ ard_tsls_corrected(
 
 - degrees:
 
-  A numeric vector of `n` positive observed degrees, counting each
-  self-loop once.
+  A numeric vector of `n` finite, nonnegative observed degrees, counting
+  each self-loop once. At least one degree must be positive.
 
 - edges:
 
@@ -48,104 +49,99 @@ ard_tsls_corrected(
 
 - correction:
 
-  `"full"` (the default) for the measurement-error correction, or
-  `"none"` for uncorrected 2SLS with the same regressors and
-  instruments.
+  Use `"pilot"` (the default) for latent-corrected TSLS or `"full"` for
+  jointly corrected TSLS. For Bernoulli networks, `"debiased"` fits
+  debiased joint TSLS.
+
+- clip:
+
+  Logical. With the default `TRUE`, replace negative reconstructed
+  entries by zero. For Bernoulli edges, also cap entries at one. Use
+  these values for fitted degrees, fitted peer traits and edge variances
+  in the moment corrections. Set `FALSE` to use raw entries, which can
+  produce negative variances and negative or nearly zero fitted degrees.
+  This can destabilize the fit. The calibrated peer regressor is
+  unchanged.
+
+- clip_peer:
+
+  Logical. Defaults to `clip`. Override it to change only the
+  peer-outcome correction. For example, `clip = FALSE, clip_peer = TRUE`
+  removes clipping only from the latent-control correction. Ignored when
+  the peer outcome is uncorrected.
 
 ## Value
 
 An `ArdTsls` object, a list with elements `coefficients`, `vcov`
-(sandwich covariance), `residuals`, `n`, and `method`. The coefficient
-`peer_effect` is the endogenous peer effect. Coefficients named
-`latent_*` are on the latent-position controls `ard / mean(degrees)`.
-Use [`stats::coef()`](https://rdrr.io/r/stats/coef.html),
+(sandwich covariance), `vcov_type`, `residuals`, `n`, and `method`
+(`"pilot"`, `"full"`, or `"debiased"`). The coefficient `peer_effect` is
+the endogenous peer effect. Coefficients named `latent_*` are on the
+latent-position controls `ard / mean(degrees)`. Use
+[`stats::coef()`](https://rdrr.io/r/stats/coef.html),
 [`stats::vcov()`](https://rdrr.io/r/stats/vcov.html), and
 [`stats::confint()`](https://rdrr.io/r/stats/confint.html) to extract
 results.
 
 ## Details
 
-The estimator assumes that the number of traits equals the rank of the
-network model (`p = k`), that every degree is positive, that ARD counts
-and degrees include self-loops (each counted once), and that
-\\\mathrm{sym}(W^\top Y)\\ is positive definite. Unlike
-[`ard_tsls()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls.md),
-it does not use
-[`estimate_spectrum()`](https://alexpghayes.github.io/spectralard/reference/estimate_spectrum.md):
-it estimates the mean network as \\\hat P = Y M^{-1} Y^\top\\ with \\M =
-(W^\top Y + Y^\top W) / 2\\.
+All variants assume that the number of traits equals the rank of the
+network model (`p = k`), that ARD counts and degrees include any
+self-loops (each counted once), and that \\\mathrm{sym}(W^\top Y)\\ is
+positive definite. They estimate the mean network directly as \\\hat P =
+Y M^{-1} Y^\top\\ with \\M = (W^\top Y + Y^\top W) / 2\\.
 
-Both estimators use the same regressors and instruments. The peer
-regressor is calibrated: it averages the part of `y` explained by an
-intercept and the traits exactly, using the observed mean peer traits
-`ard / degrees`, and averages the remaining residuals with \\D^{-1} \hat
-P\\. The controls are an intercept, the traits, and the latent-position
+The controls are an intercept, the traits, and the latent-position
 proxies `ard / mean(degrees)`. The instruments are the controls and the
-mean peer traits.
+observed mean peer traits `ard / degrees`.
 
-- `correction = "none"` is ordinary 2SLS with these regressors.
+- **Latent-corrected TSLS** (`correction = "pilot"`, the default)
+  subtracts the estimated covariance between instrument errors and
+  latent-control errors from the latent columns of the
+  instrument-regressor cross-product. This requires one TSLS fit.
 
-- `correction = "full"` (the default) first subtracts, from the
-  instrument-regressor cross-products, the estimated covariance between
-  the errors in the instruments and the errors in the latent-position
-  proxies, which share the same edges. At the fitted mean outcome and
-  peer effect from that fit, it then also subtracts the covariance
-  between the instrument errors and the error in the peer regressor.
-  That covariance includes a feedback term, because the outcome \\y =
-  (I - \beta G)^{-1} \eta\\ itself depends on the realized edges.
-  Finally it refits once.
+- **Jointly corrected TSLS** (`correction = "full"`) first fits
+  latent-corrected TSLS. Holding its fitted outcomes fixed, it estimates
+  the covariance between instrument errors and the error in the peer
+  average. It subtracts this covariance from the peer column, keeps the
+  latent-control correction, and refits once.
 
-The feedback term matters most in sparse networks with large peer
-effects, where the correction without it leaves a bias that grows with
-`n`. In dense networks it can slightly overcorrect. Its derivation has
-not been verified.
+- **Debiased joint TSLS** (`correction = "debiased"`, experimental) uses
+  one TSLS fit for Bernoulli networks. It adds the estimated variance of
+  mean peer traits to the covariance between peer-trait instruments and
+  latent controls. It evaluates the peer covariance at the observed
+  outcomes `y`, so both corrections are available before fitting TSLS.
 
 Covariances are computed by linearizing the errors in the conditionally
-independent edges, using edge variances from \\\hat P\\ truncated at
-zero (and, for Bernoulli edges, capped at one). Standard errors are
-sandwich standard errors from the centered moment contributions.
+independent edges. Clipping applies only when estimating the
+corrections. The calibrated peer regressor uses the original
+reconstruction and observed degrees. We compute sandwich standard errors
+from the centered moment contributions.
 
 The computation forms several dense `n` by `n` matrices, so memory grows
 with \\n^2\\.
 
 ## Matching degrees to the edge probabilities
 
-Dividing smooth estimated edge probabilities by noisy observed degrees
-creates measurement error that every instrument shares, which biases
-plain 2SLS towards zero (see the section with the same name in
-[`ard_tsls()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls.md)).
-This estimator uses the observed degrees but accounts for the mismatch
-in two ways:
+All variants regress `y` on an intercept and the traits. They average
+the fitted part exactly using the observed mean peer traits
+`ard / degrees`. Only the residuals are averaged with \\D^{-1} \hat P\\.
+This calibration takes place before either covariance correction.
 
-- **Calibration.** The part of `y` explained by an intercept and the
-  traits is averaged with the observed mean peer traits `ard / degrees`.
-  Their numerator and denominator come from the same realized edges, as
-  in the true peer average, so their noise largely cancels. Only the
-  residual part of `y` is averaged with \\D^{-1} \hat P\\.
+Supply the observed degrees from the same network that produced `ard`.
+Nodes with zero observed degree must have zero ARD counts. They remain
+in the regression and calibration. All their peer averages are zero,
+including the average of the intercept. A row with zero fitted edge mass
+contributes zero to the edge covariance corrections.
 
-- **Covariance correction.** The first-order error in the remaining
-  \\D^{-1} \hat P\\ term is linearized in the edges, including the
-  derivative of \\1 / d_i\\ with respect to node \\i\\'s own edges, and
-  its covariance with the instruments is subtracted from the moment
-  equations.
-
-Both steps assume that `degrees` are the observed degrees, the row sums
-of the same network that produced `ard`. Do not substitute other
-degrees:
-
-- Fitted degrees \\\hat P 1\\ make `ard / degrees` span the intercept,
-  so the instruments are collinear and the estimator stops with an
-  error.
-
-- Expected degrees run, but the covariance correction then models the
-  wrong error. In sparse simulations with a peer effect of 0.8, expected
-  degrees left a bias of -0.1 to -0.16 with near-zero coverage, while
-  observed degrees gave a bias below 0.01 and nominal coverage.
+When all fitted degrees are positive, using \\\hat P 1\\ as the divisor
+makes the mean peer traits span the intercept, so the instruments are
+collinear. Using expected degrees would invalidate the calibration and
+the covariance calculations.
 
 ## See also
 
 [`ard_tsls()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls.md)
-for the estimator analyzed in the paper's main text.
+for TSLS without peer calibration.
 
 ## Examples
 
@@ -165,18 +161,19 @@ ard <- as.matrix(A %*% W)
 
 X <- sim$s_pop$u %*% diag(sqrt(sim$s_pop$d) / sqrt(mean(sim$s_pop$d) / n))
 rhs <- 0.5 + W %*% c(0.1, 0.1) + X %*% c(-1, 1) + rnorm(n, sd = 0.1)
-y <- as.numeric(Matrix::solve(Matrix::Diagonal(n) - 0.4 * A / degrees, rhs))
+G <- A / replace(degrees, degrees == 0, Inf)
+y <- as.numeric(Matrix::solve(Matrix::Diagonal(n) - 0.4 * G, rhs))
 
-fit <- ard_tsls_corrected(ard, W, y, degrees)
-fit
-#> 
-#> ── ARD-based 2SLS (linear-in-means) ────────────────────────────────────────────
-#> ℹ Estimator: corrected
-#> ℹ Nodes: 400
-#> ℹ Standard errors: sandwich
-#> ℹ Peer effect: 0.3584 (SE 0.0525)
-#> ℹ 95% CI: [0.2554, 0.4613]
-confint(fit, "peer_effect")
+latent <- ard_tsls_corrected(ard, W, y, degrees)
+joint <- ard_tsls_corrected(ard, W, y, degrees, correction = "full")
+confint(latent, "peer_effect")
 #>                 2.5 %    97.5 %
-#> peer_effect 0.2553801 0.4613358
+#> peer_effect 0.2518341 0.4518261
+confint(joint, "peer_effect")
+#>                 2.5 %    97.5 %
+#> peer_effect 0.2541506 0.4596138
+debiased <- ard_tsls_corrected(ard, W, y, degrees, correction = "debiased")
+confint(debiased, "peer_effect")
+#>                 2.5 %    97.5 %
+#> peer_effect 0.2623557 0.4653722
 ```

@@ -93,8 +93,8 @@ estimate
 fit <- ard_tsls(estimate, y, W, degrees)
 fit
 #> 
-#> ── ARD-based 2SLS (linear-in-means) ────────────────────────────────────────────
-#> ℹ Estimator: baseline
+#> ── ARD-based TSLS (linear-in-means) ────────────────────────────────────────────
+#> ℹ Estimator: TSLS
 #> ℹ Nodes: 1500
 #> ℹ Standard errors: HC1
 #> ℹ Degrees: observed

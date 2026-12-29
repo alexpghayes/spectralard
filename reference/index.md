@@ -30,9 +30,11 @@
 ## Peer effects
 
 - [`ard_tsls()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls.md)
-  : ARD-based two-stage least squares for peer effects
+  : ARD-based two-stage least squares (TSLS) for peer effects
+- [`ard_tsls_calibrated()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls_calibrated.md)
+  : Calibrated TSLS for peer effects
 - [`ard_tsls_corrected()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls_corrected.md)
-  : Measurement-error-corrected ARD 2SLS for peer effects
+  : Covariance-corrected TSLS for peer effects
 
 ## Simulation and data
 

@@ -1,9 +1,12 @@
-# ARD-based two-stage least squares for peer effects
+# ARD-based two-stage least squares (TSLS) for peer effects
 
 By default, estimates the linear-in-means model without contextual
 effects, \$\$y_i = \beta_0 + W_i \beta_W + x_i^\top \beta_X +
 \beta\_{gy} G\_{i\cdot} y + \epsilon_i,\$\$ where \\G = D^{-1} A\\
 averages over neighbors, using only ARD, degrees, traits, and outcomes.
+With observed degrees, nodes with no neighbors have zero peer averages
+and remain in the regression. The inverse degree is defined as zero at
+these nodes.
 
 ## Usage
 
@@ -38,8 +41,8 @@ ard_tsls(
 
 - degrees:
 
-  A numeric vector of the observed degrees, of length `n`. All degrees
-  must be positive. Required when `normalization = "observed"` and
+  A numeric vector of the observed degrees, of length `n`. Use finite,
+  nonnegative degrees. Required when `normalization = "observed"` and
   ignored otherwise.
 
 - normalization:
@@ -134,9 +137,14 @@ gave essentially unbiased estimates. With estimated \\\tilde P\\,
 though confidence intervals can still undercover. Other sources of
 error, such as imperfect latent controls, remain.
 
+[`ard_tsls_calibrated()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls_calibrated.md)
+fits the calibrated specification with a chosen network rank, optionally
+correcting both moment blocks.
 [`ard_tsls_corrected()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls_corrected.md)
-keeps the observed degrees and instead accounts for the mismatch; see
-the section with the same name on its help page.
+calibrates the peer average using observed degrees and corrects the
+latent controls. Its joint estimators also correct the peer column.
+Debiased joint TSLS accounts for noise in mean peer traits and uses
+observed outcomes for the peer correction in a single TSLS fit.
 
 By default, standard errors are heteroskedasticity-robust. With \\\hat Z
 = P_H \tilde Z\\ and residuals \\\hat\epsilon = y - \tilde Z
@@ -173,7 +181,7 @@ sim <- simulate_ard_data(
 A <- sim$A
 W <- sim$traits
 degrees <- Matrix::rowSums(A)
-G <- A / degrees
+G <- A / replace(degrees, degrees == 0, Inf)
 
 # Simulate outcomes with a peer effect of 0.4
 X <- sim$s_pop$u %*% diag(sqrt(sim$s_pop$d) / sqrt(mean(sim$s_pop$d) / n))
@@ -184,8 +192,8 @@ estimate <- estimate_spectrum(sim$ard, W, khat = 2)
 fit <- ard_tsls(estimate, y, W, degrees)
 fit
 #> 
-#> ── ARD-based 2SLS (linear-in-means) ────────────────────────────────────────────
-#> ℹ Estimator: baseline
+#> ── ARD-based TSLS (linear-in-means) ────────────────────────────────────────────
+#> ℹ Estimator: TSLS
 #> ℹ Nodes: 1000
 #> ℹ Standard errors: HC1
 #> ℹ Degrees: observed
@@ -198,8 +206,8 @@ confint(fit, "peer_effect")
 # Normalize by fitted rather than observed degrees
 ard_tsls(estimate, y, W, normalization = "fitted")
 #> 
-#> ── ARD-based 2SLS (linear-in-means) ────────────────────────────────────────────
-#> ℹ Estimator: baseline
+#> ── ARD-based TSLS (linear-in-means) ────────────────────────────────────────────
+#> ℹ Estimator: TSLS
 #> ℹ Nodes: 1000
 #> ℹ Standard errors: HC1
 #> ℹ Degrees: fitted

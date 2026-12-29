@@ -46,12 +46,20 @@ pak::pak("alexpghayes/spectralard")
   compute quantities derived from the estimate.
 - [`ard_tsls()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls.md)
   estimates endogenous peer effects in the linear-in-means model by
-  two-stage least squares, with standard errors. Its optional
+  two-stage least squares (TSLS), with standard errors. Its optional
   `contextual` argument adds own characteristics and their estimated
   peer averages.
-  [`ard_tsls_corrected()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls_corrected.md)
-  additionally corrects the moment equations for measurement error in
-  the ARD-based regressors.
+- [`ard_tsls_calibrated()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls_calibrated.md)
+  fits calibrated TSLS using observed peer traits. Set
+  `corrected = TRUE` to apply both moment corrections. Pass a matrix of
+  outcomes to reuse the survey across fits. The network rank `khat` may
+  be smaller than the number of traits.
+- [`ard_tsls_corrected()`](https://alexpghayes.github.io/spectralard/reference/ard_tsls_corrected.md)
+  fits latent-corrected TSLS by default (`correction = "pilot"`). Use
+  `correction = "full"` for jointly corrected TSLS, which adds the peer
+  covariance correction. For Bernoulli networks,
+  `correction = "debiased"` adjusts for noise in mean peer traits and
+  uses observed outcomes for the peer correction in a single TSLS fit.
 - [`sample_graph()`](https://alexpghayes.github.io/spectralard/reference/sample_graph.md)
   samples undirected networks from an estimate, in memory-bounded
   chunks.
@@ -59,6 +67,16 @@ pak::pak("alexpghayes/spectralard")
   samples a network from a degree-corrected stochastic blockmodel,
   generates traits correlated with the latent positions, and aggregates
   them into ARD.
+
+For the moment corrections, both functions default to `clip = TRUE`.
+They bound reconstructed Bernoulli probabilities to the unit interval
+before computing fitted degrees, fitted peer traits and edge variances.
+For Poisson edges only the lower bound of zero applies. The calibrated
+peer regressor always uses the original reconstruction and observed
+degrees. Setting `clip = FALSE` uses raw entries in both corrections,
+which can produce negative variances and unstable fits. Use
+`clip = FALSE, clip_peer = TRUE` to disable clipping only for the latent
+controls.
 
 ## Quick start
 

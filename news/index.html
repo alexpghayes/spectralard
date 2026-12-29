@@ -47,16 +47,17 @@
 </ul></div>
 <div class="section level3">
 <h3 id="network-estimation-and-inference-development-version">Network estimation and inference<a class="anchor" aria-label="anchor" href="#network-estimation-and-inference-development-version"></a></h3>
-<ul><li>
-<code><a href="../reference/estimate_spectrum.html">estimate_spectrum()</a></code> uses the same numerical rank tolerance as the pilot and warns about redundant trait columns even when the requested rank is feasible. Separate condition classes identify insufficient trait rank, singular projections and eigenvalue clipping.</li>
-<li>
-<code><a href="../reference/estimate_communities.html">estimate_communities()</a></code> clusters the estimated singular vectors by k-means.</li>
-<li>
-<code><a href="../reference/estimate_peer_averages.html">estimate_peer_averages()</a></code> computes peer weights or applies them to node characteristics or outcomes. Nodes with zero fitted degree receive the overall mean and trigger a warning.</li>
-<li>
-<code><a href="../reference/ard_tsls.html">ard_tsls()</a></code> accepts additional <code>contextual</code> characteristics and includes both their own values and estimated peer averages.</li>
-<li>
-<code><a href="../reference/test_network_equivalence.html">test_network_equivalence()</a></code> tests equality of latent position distributions after seedless Procrustes alignment. It uses reticulate and a Python environment with graspologic.</li>
+<ul><li><p><code><a href="../reference/ard_tsls.html">ard_tsls()</a></code> and <code><a href="../reference/ard_tsls_corrected.html">ard_tsls_corrected()</a></code> retain nodes with zero observed degree. Their peer averages are zero, including the average of the intercept. The corrected estimators require zero counts for those nodes.</p></li>
+<li><p><code><a href="../reference/ard_tsls.html">ard_tsls()</a></code> and <code><a href="../reference/ard_tsls_corrected.html">ard_tsls_corrected()</a></code> now print the estimator name as TSLS, Latent-corrected TSLS or Jointly corrected TSLS.</p></li>
+<li><p><code><a href="../reference/ard_tsls_calibrated.html">ard_tsls_calibrated()</a></code> fits the calibrated peer model with or without moment corrections, including when the number of traits exceeds the network rank. A matrix of outcomes reuses the same network reconstruction.</p></li>
+<li><p><code><a href="../reference/ard_tsls_calibrated.html">ard_tsls_calibrated()</a></code> and <code><a href="../reference/ard_tsls_corrected.html">ard_tsls_corrected()</a></code> clip reconstructed entries by default when computing the moment corrections. Set <code>clip = FALSE</code> to disable clipping, or override <code>clip_peer</code> for the peer correction alone.</p></li>
+<li><p><code><a href="../reference/ard_tsls_corrected.html">ard_tsls_corrected()</a></code> now defaults to latent-corrected TSLS (<code>correction = "pilot"</code>), which calibrates the peer average and corrects the latent controls. Jointly corrected TSLS (<code>correction = "full"</code>) adds the peer covariance correction. It no longer includes the outcome feedback term, so previous results will change. The returned <code>method</code> records the selected correction. The calibration-only option <code>"none"</code> has been removed.</p></li>
+<li><p><code>ard_tsls_corrected(correction = "debiased")</code> adds experimental debiased joint TSLS for Bernoulli networks. It adjusts for noise in mean peer traits and evaluates the peer correction at observed outcomes, requiring only one TSLS fit.</p></li>
+<li><p><code><a href="../reference/estimate_spectrum.html">estimate_spectrum()</a></code> uses the same numerical rank tolerance as the pilot and warns about redundant trait columns even when the requested rank is feasible. Separate condition classes identify insufficient trait rank, singular projections and eigenvalue clipping.</p></li>
+<li><p><code><a href="../reference/estimate_communities.html">estimate_communities()</a></code> clusters the estimated singular vectors by k-means.</p></li>
+<li><p><code><a href="../reference/estimate_peer_averages.html">estimate_peer_averages()</a></code> computes peer weights or applies them to node characteristics or outcomes. Nodes with zero fitted degree receive the overall mean and trigger a warning.</p></li>
+<li><p><code><a href="../reference/ard_tsls.html">ard_tsls()</a></code> accepts additional <code>contextual</code> characteristics and includes both their own values and estimated peer averages.</p></li>
+<li><p><code><a href="../reference/test_network_equivalence.html">test_network_equivalence()</a></code> tests equality of latent position distributions after seedless Procrustes alignment. It uses reticulate and a Python environment with graspologic.</p></li>
 </ul></div>
 </div>
     <div class="section level2">
